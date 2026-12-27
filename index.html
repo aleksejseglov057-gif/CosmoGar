@@ -2,164 +2,329 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Космо-Огород</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>🌌 Космо-Огород</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body {
-    font-family: 'Segoe UI', sans-serif;
-    background: linear-gradient(180deg, #0b1026 0%, #1a0f3a 50%, #2d1b4e 100%);
-    color: #fff; min-height: 100vh; padding: 16px;
-  }
-  .header { text-align: center; margin-bottom: 16px; }
-  .header h1 { font-size: 24px; color: #a6e3ff; text-shadow: 0 0 12px rgba(120,200,255,.6); }
-  .header .coins { margin-top: 6px; font-size: 18px; color: #ffd76e; }
-  .garden {
-    display: grid; grid-template-columns: repeat(3, 1fr);
-    gap: 12px; max-width: 480px; margin: 0 auto;
-  }
-  .plot {
-    background: rgba(255,255,255,.08); border: 1px solid rgba(166,227,255,.35);
-    border-radius: 14px; min-height: 110px; padding: 10px;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; cursor: pointer; transition: transform .15s, box-shadow .15s;
-    font-size: 13px;
-  }
-  .plot:active { transform: scale(.96); }
-  .plot .emoji { font-size: 34px; margin-bottom: 6px; }
-  .plot.ready { border-color: #7dffb0; box-shadow: 0 0 14px rgba(125,255,176,.4); }
-  .plot .timer { color: #a6e3ff; font-size: 12px; margin-top: 4px; }
-  .hint { text-align: center; color: rgba(255,255,255,.7); font-size: 13px; margin: 14px auto 0; max-width: 480px; }
-  .toast {
-    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-    background: rgba(20,40,80,.95); border: 1px solid rgba(166,227,255,.5);
-    padding: 10px 18px; border-radius: 12px; font-size: 14px;
-    opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 90%;
-  }
-  .toast.show { opacity: 1; }
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { font-family:-apple-system,'Segoe UI',Roboto,sans-serif; color:#e8ecff; min-height:100vh;
+         background:linear-gradient(180deg,#0b0e1a 0%,#141b3a 60%,#1c1440 100%); padding-bottom:24px; }
+  body.mars { background:linear-gradient(180deg,#1a0b0b 0%,#3a1414 60%,#4a1c10 100%); }
+  body.europa { background:linear-gradient(180deg,#071018 0%,#0e2a3a 60%,#123c50 100%); }
+  #app { max-width:480px; margin:0 auto; padding:12px; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+  .logo { font-size:18px; font-weight:700; }
+  .dust { background:rgba(255,255,255,.08); padding:6px 12px; border-radius:20px; font-weight:700; }
+  nav { display:flex; gap:6px; margin-bottom:12px; }
+  .tab { flex:1; padding:10px 0; border:none; border-radius:12px; background:rgba(255,255,255,.07);
+         color:#e8ecff; font-size:14px; font-weight:600; cursor:pointer; }
+  .tab.active { background:#7c5cff; }
+  .tab-page { display:none; }
+  .tab-page.active { display:block; }
+  .world-banner { font-size:13px; opacity:.85; margin-bottom:10px; text-align:center; }
+  .garden { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .cell { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:14px;
+          min-height:110px; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          gap:6px; padding:8px; cursor:pointer; transition:transform .1s; position:relative; overflow:hidden; }
+  .cell:active { transform:scale(.97); }
+  .cell .emoji { font-size:34px; }
+  .cell .label { font-size:11px; opacity:.8; text-align:center; }
+  .cell .btnrow { display:flex; gap:6px; }
+  .mini { border:none; border-radius:10px; padding:6px 10px; font-size:12px; font-weight:700; cursor:pointer; }
+  .mini.water { background:#3aa3ff; color:#fff; }
+  .mini.harvest { background:#3ad07a; color:#06280f; }
+  .bar { width:100%; height:6px; background:rgba(255,255,255,.15); border-radius:3px; overflow:hidden; }
+  .bar > div { height:100%; background:linear-gradient(90deg,#7c5cff,#3ad07a); width:0; }
+  .card { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:14px;
+          padding:12px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .card .title { font-weight:700; font-size:14px; }
+  .card .desc { font-size:12px; opacity:.75; margin-top:2px; }
+  .buy { border:none; border-radius:10px; padding:8px 14px; font-weight:700; font-size:13px; cursor:pointer;
+         background:#3ad07a; color:#06280f; white-space:nowrap; }
+  .buy:disabled { opacity:.4; cursor:default; }
+  .buy.owned { background:rgba(255,255,255,.15); color:#e8ecff; }
+  .modal { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center;
+           justify-content:center; z-index:10; }
+  .modal.hidden { display:none; }
+  .modal-card { background:#171d33; border:1px solid rgba(255,255,255,.15); border-radius:16px;
+                padding:16px; width:min(90vw,340px); max-height:80vh; overflow:auto; }
+  .modal-card h3 { margin-bottom:10px; }
+  .plant-row { display:flex; justify-content:space-between; align-items:center; gap:8px;
+               padding:10px; border-radius:12px; background:rgba(255,255,255,.06); margin-bottom:8px; cursor:pointer; }
+  .plant-row:hover { background:rgba(255,255,255,.12); }
+  .plant-row.dis { opacity:.4; }
+  .plant-row .pe { font-size:26px; }
+  #top-list .row { display:flex; align-items:center; gap:10px; padding:10px 12px; margin-bottom:6px;
+                   border-radius:12px; background:rgba(255,255,255,.06); }
+  #top-list .row.me { background:rgba(124,92,255,.35); border:1px solid #7c5cff; }
+  #top-list .place { width:30px; font-weight:700; }
+  #top-list .pname { flex:1; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #top-list .pstat { font-size:12px; opacity:.85; text-align:right; }
+  .close { margin-top:6px; width:100%; padding:10px; border:none; border-radius:10px;
+           background:rgba(255,255,255,.12); color:#e8ecff; font-weight:700; cursor:pointer; }
+  #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:#3ad07a; color:#06280f;
+           padding:10px 18px; border-radius:20px; font-weight:700; opacity:0; transition:opacity .3s; z-index:20;
+           pointer-events:none; }
+  .hint { font-size:12px; opacity:.6; text-align:center; margin-top:8px; }
 </style>
 </head>
 <body>
-  <div class="header">
-    <h1>🚀 Космо-Огород</h1>
-    <div class="coins">🪙 Монеты: <span id="coins">10</span></div>
-  </div>
-  <div class="garden" id="garden"></div>
-  <p class="hint">Тапни по грядке, чтобы посадить космо-морковь 🥕 Дождись созревания и собери урожай. Полив ускоряет рост!</p>
-  <div class="toast" id="toast"></div>
-
+<div id="app">
+  <header>
+    <div class="logo">🌌 Космо-Огород</div>
+    <div class="dust">⭐ <span id="dust">0</span></div>
+  </header>
+  <nav>
+    <button class="tab active" data-tab="garden">🌱 Огород</button>
+    <button class="tab" data-tab="shop">🛒 Магазин</button>
+    <button class="tab" data-tab="top">🏆 Лидеры</button>
+  </nav>
+  <main>
+    <section id="tab-garden" class="tab-page active">
+      <div id="world-banner" class="world-banner"></div>
+      <div id="garden" class="garden"></div>
+      <div class="hint">Полив ускоряет рост. Грядки можно расширять в магазине.</div>
+    </section>
+    <section id="tab-shop" class="tab-page"><div id="shop"></div></section>
+    <section id="tab-top" class="tab-page"><div id="top-list"></div></section>
+  </main>
+  <div id="modal" class="modal hidden"><div class="modal-card" id="modal-card"></div></div>
+  <div id="toast"></div>
+</div>
 <script>
-// ==========================================================
-// СВЯЗЬ С БОТОМ: события игры отправляются на сервер Railway
-// ⚠️ ЗАМЕНИТЕ адрес ниже на домен из Railway (Variables → Networking → Domain)
-// ==========================================================
-const API_URL = "web-production-4a43c34a.up.railway.app";
+// ⚠️ ЗАМЕНИТЕ на домен от Railway (Settings → Networking), без слэша в конце:
+const API_URL = "https://ЗАМЕНИ-НА-ДОМЕН-ОТ-RAILWAY.up.railway.app";
 
-const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { tg.ready(); tg.expand(); }
+const tgUser = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+const ME = {
+  id: tgUser ? tgUser.id : "guest-" + Math.floor(Math.random() * 1e6),
+  name: tgUser ? (tgUser.first_name || tgUser.username || "Космонавт") : "Гость"
+};
 
-let userId = "guest";
-let userName = "Космонавт";
-try {
-  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
-  if (u && u.id) {
-    userId = String(u.id);
-    userName = u.first_name || "Космонавт";
-  } else {
-    let g = localStorage.getItem("cosmogar_guest");
-    if (!g) { g = "g" + Math.random().toString(36).slice(2, 10); localStorage.setItem("cosmogar_guest", g); }
-    userId = g;
-    userName = "Гость";
-  }
-} catch (e) {}
+const PLANTS = [
+  { id:"carrot",  name:"Комета-морковь",   emoji:"🥕", cost:10,  grow:20,  reward:25  },
+  { id:"tomato",  name:"Звёздный томат",   emoji:"🍅", cost:25,  grow:45,  reward:70  },
+  { id:"pumpkin", name:"Лунная тыква",     emoji:"🎃", cost:60,  grow:90,  reward:180 },
+  { id:"plum",    name:"Кристальная слива",emoji:"🍇", cost:150, grow:180, reward:500 }
+];
+const WORLDS = [
+  { id:"terra",  name:"Терра-теплица",  emoji:"🌍", cost:0,    mult:1.0 },
+  { id:"mars",   name:"Марс",           emoji:"🪐", cost:1500, mult:1.5 },
+  { id:"europa", name:"Европа",         emoji:"🌙", cost:6000, mult:2.0 }
+];
 
-function sendEvent(type) {
+let S = load();
+function load(){
+  try { const s = JSON.parse(localStorage.getItem("cosmogar_v1")); if (s && s.cells) return s; } catch(e){}
+  return { dust:50, plots:9, world:"terra", auto:false, fert:0, worlds:["terra"], cells:Array(9).fill(null) };
+}
+function save(){ localStorage.setItem("cosmogar_v1", JSON.stringify(S)); }
+const world = () => WORLDS.find(w => w.id === S.world) || WORLDS[0];
+
+function sendEvent(type, extra){
+  extra = extra || {};
   try {
     fetch(API_URL + "/api/event", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: type, user_id: userId, name: userName }),
-      keepalive: true
+      method:"POST", headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify(Object.assign({ type:type, user:{ id:ME.id, name:ME.name } }, extra))
     }).catch(function(){});
-  } catch (e) {}
+  } catch(e){}
 }
 
-// ------------------- игровая логика -------------------
-
-const GROW_TIME = 30; // секунд роста
-const WATER_BOOST = 10; // секунд ускорения за полив (не ниже 5 секунд остатка)
-const PLOTS_COUNT = 6;
-
-let coins = 10;
-const plots = [];
-for (let i = 0; i < PLOTS_COUNT; i++) plots.push({ state: "empty", remain: 0 });
-
-const gardenEl = document.getElementById("garden");
-const coinsEl = document.getElementById("coins");
-const toastEl = document.getElementById("toast");
-
-let toastTimer = null;
-function toast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.add("show");
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 1800);
+function toast(msg){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.style.opacity = 0; }, 1400);
 }
 
-function plotView(p, i) {
-  if (p.state === "empty")    return '<div class="emoji">⬛</div>Посадить 🥕<div class="timer">🪙 −2</div>';
-  if (p.state === "growing")  return '<div class="emoji">🌱</div>Растёт…<div class="timer">💧 ' + p.remain + ' с</div>';
-  return '<div class="emoji">🥕</div>Собрать!<div class="timer">🪙 +5</div>';
+function cellState(c){
+  if (!c) return "empty";
+  const el = (Date.now() - c.plantedAt) / 1000;
+  return el >= c.grow ? "ready" : "growing";
 }
 
-function render() {
-  coinsEl.textContent = coins;
-  gardenEl.innerHTML = "";
-  plots.forEach(function(p, i) {
-    const el = document.createElement("div");
-    el.className = "plot" + (p.state === "ready" ? " ready" : "");
-    el.innerHTML = plotView(p, i);
-    el.onclick = function() { tapPlot(i); };
-    gardenEl.appendChild(el);
-  });
-}
-
-function tapPlot(i) {
-  const p = plots[i];
-  if (p.state === "empty") {
-    if (coins < 2) { toast("Монет не хватает — собери урожай!"); return; }
-    coins -= 2;
-    p.state = "growing";
-    p.remain = GROW_TIME;
-    sendEvent("plant");
-    toast("Посажено! Полив ускорит рост 💧");
-  } else if (p.state === "growing") {
-    if (p.remain <= 5) { p.remain = 5; return; }
-    p.remain = Math.max(5, p.remain - WATER_BOOST);
-    sendEvent("water");
-    toast("Полили — рост ускорился 💧");
-  } else {
-    coins += 5;
-    p.state = "empty";
-    sendEvent("harvest");
-    toast("Урожай собран! +5 🪙");
+function renderGarden(){
+  const g = document.getElementById("garden");
+  document.getElementById("dust").textContent = S.dust;
+  const w = world();
+  document.getElementById("world-banner").textContent = w.emoji + " Мир: " + w.name + " — урожай ×" + w.mult;
+  document.body.className = w.id;
+  let html = "";
+  for (let i = 0; i < S.plots; i++){
+    const c = S.cells[i];
+    const st = cellState(c);
+    if (st === "empty"){
+      html += '<div class="cell" data-act="plant" data-i="' + i + '"><div class="emoji">➕</div><div class="label">Посадить</div></div>';
+    } else {
+      const p = PLANTS.find(x => x.id === c.plant);
+      let el = (Date.now() - c.plantedAt) / 1000;
+      let pct = Math.min(100, Math.round(el / c.grow * 100));
+      if (st === "ready"){
+        html += '<div class="cell" data-act="harvest" data-i="' + i + '"><div class="emoji">' + p.emoji +
+                '</div><div class="label">Созрело!</div><div class="btnrow"><button class="mini harvest" data-act="harvest" data-i="' + i + '">✨ Собрать</button></div></div>';
+      } else {
+        const btn = c.watered ? '<div class="label">уже полито 💧</div>'
+          : '<button class="mini water" data-act="water" data-i="' + i + '">💧 Полить</button>';
+        html += '<div class="cell" data-act="none" data-i="' + i + '"><div class="emoji">🌱</div>' +
+                '<div class="label">' + Math.max(0, Math.ceil(c.grow - el)) + ' сек</div>' +
+                '<div class="bar"><div style="width:' + pct + '%"></div></div>' + btn + '</div>';
+      }
+    }
   }
-  render();
+  g.innerHTML = html;
 }
 
-setInterval(function() {
-  let changed = false;
-  plots.forEach(function(p) {
-    if (p.state === "growing") {
-      p.remain -= 1;
-      if (p.remain <= 0) { p.state = "ready"; changed = true; }
+function openPlantModal(i){
+  const mc = document.getElementById("modal-card");
+  let html = "<h3>Что посадим?</h3>";
+  PLANTS.forEach(function(p){
+    const ok = S.dust >= p.cost;
+    html += '<div class="plant-row ' + (ok ? "" : "dis") + '" data-pick="' + p.id + '" data-cell="' + i + '">' +
+      '<div class="pe">' + p.emoji + '</div>' +
+      '<div><div class="title">' + p.name + '</div><div class="desc">рост ' + p.grow + ' сек, урожай ~' +
+      Math.round(p.reward * world().mult) + ' ⭐</div></div>' +
+      '<div class="title">⭐ ' + p.cost + '</div></div>';
+  });
+  html += '<button class="close" data-close="1">Закрыть</button>';
+  mc.innerHTML = html;
+  document.getElementById("modal").classList.remove("hidden");
+}
+
+function closeModal(){ document.getElementById("modal").classList.add("hidden"); }
+
+function act(i, actType){
+  const c = S.cells[i];
+  if (actType === "plant"){ openPlantModal(i); return; }
+  if (actType === "harvest"){
+    const p = PLANTS.find(x => x.id === c.plant);
+    let reward = Math.round(p.reward * world().mult * (c.watered ? 1.25 : 1) * (S.fert > 0 ? 2 : 1));
+    if (S.fert > 0) S.fert--;
+    S.dust += reward;
+    S.cells[i] = null;
+    save(); sendEvent("harvest", { amount: reward });
+    toast("✨ +" + reward + " ⭐"); renderGarden(); renderShop();
+    return;
+  }
+  if (actType === "water" && c && !c.watered){
+    const el = (Date.now() - c.plantedAt) / 1000;
+    const rem = Math.max(0, c.grow - el);
+    c.grow = el + rem / 2; c.watered = true;
+    save(); sendEvent("water");
+    toast("💧 Полито — рост быстрее!"); renderGarden();
+  }
+}
+
+document.getElementById("garden").addEventListener("click", function(e){
+  const t = e.target.closest("[data-act]");
+  if (!t) return;
+  const a = t.dataset.act;
+  if (a === "harvest" || a === "water"){ e.stopPropagation(); act(+t.dataset.i, a); }
+  else if (a === "plant"){ act(+t.dataset.i, "plant"); }
+});
+
+document.getElementById("modal").addEventListener("click", function(e){
+  if (e.target.id === "modal" || e.target.dataset.close){ closeModal(); return; }
+  const row = e.target.closest("[data-pick]");
+  if (!row) return;
+  const p = PLANTS.find(x => x.id === row.dataset.pick);
+  const i = +row.dataset.cell;
+  if (S.dust < p.cost){ toast("Не хватает ⭐"); return; }
+  S.dust -= p.cost;
+  let grow = p.grow; if (S.auto) grow /= 2;
+  S.cells[i] = { plant:p.id, plantedAt:Date.now(), grow:grow, watered:false };
+  save(); sendEvent("plant");
+  closeModal(); renderGarden();
+});
+
+function renderShop(){
+  const sh = document.getElementById("shop");
+  document.getElementById("dust").textContent = S.dust;
+  const items = [];
+  items.push({ id:"expand", title:"🌿 Расширение огорода", desc:"+3 грядки (макс. 12)",
+    cost:300, done:S.plots >= 12, action:function(){
+      S.plots = Math.min(12, S.plots + 3);
+      while (S.cells.length < S.plots) S.cells.push(null);
+      renderGarden();
+    }});
+  items.push({ id:"auto", title:"💧 Автополив", desc:"Все новые растения растут в 2 раза быстрее",
+    cost:500, done:S.auto, action:function(){ S.auto = true; }});
+  items.push({ id:"fert", title:"🧪 Удобрение", desc:"Следующий урожай даст ×2 пыли",
+    cost:200, done:false, action:function(){ S.fert++; }});
+  WORLDS.forEach(function(w){
+    if (!w.cost) return;
+    items.push({ id:"w_" + w.id, title:w.emoji + " " + w.name, desc:"Урожай ×" + w.mult,
+      cost:w.cost, done:S.worlds.indexOf(w.id) >= 0, action:function(){
+        if (S.worlds.indexOf(w.id) < 0) S.worlds.push(w.id);
+        S.world = w.id; toast(w.emoji + " Добро пожаловать на " + w.name + "!"); renderGarden();
+      }});
+    if (S.worlds.indexOf(w.id) >= 0 && S.world !== w.id){
+      items.push({ id:"go_" + w.id, title:"🚀 Перелететь: " + w.name, desc:"Сделать текущим миром",
+        cost:0, done:S.world === w.id, action:function(){ S.world = w.id; renderGarden(); }});
     }
   });
-  if (changed) render();
-}, 1000);
+  let html = "";
+  items.forEach(function(it, idx){
+    const can = S.dust >= it.cost;
+    html += '<div class="card"><div><div class="title">' + it.title + '</div><div class="desc">' + it.desc + '</div></div>' +
+      (it.done ? '<button class="buy owned">✔ Есть</button>'
+               : '<button class="buy" data-shop="' + idx + '" ' + (can ? "" : "disabled") + '>⭐ ' + it.cost + '</button>') +
+      '</div>';
+  });
+  sh.innerHTML = html;
+  sh._items = items;
+}
 
-render();
+document.getElementById("shop").addEventListener("click", function(e){
+  const b = e.target.closest("[data-shop]");
+  if (!b) return;
+  const it = this._items[+b.dataset.shop];
+  if (!it || it.done || S.dust < it.cost) return;
+  S.dust -= it.cost;
+  it.action();
+  save(); renderShop(); renderGarden();
+  toast("🛒 Куплено!");
+});
+
+function loadTop(){
+  const el = document.getElementById("top-list");
+  el.innerHTML = '<div class="hint">Загрузка…</div>';
+  fetch(API_URL + "/api/leaderboard")
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      if (!data.ok || !data.top.length){ el.innerHTML = '<div class="hint">Пока пусто — станьте первым! 🌱</div>'; return; }
+      const medals = ["🥇","🥈","🥉"];
+      let html = "";
+      data.top.forEach(function(u, i){
+        const me = u.name === ME.name;
+        html += '<div class="row' + (me ? " me" : "") + '"><div class="place">' +
+          (i < 3 ? medals[i] : (i + 1) + ".") + '</div><div class="pname">' + u.name + '</div>' +
+          '<div class="pstat">🌾 ' + u.harvested + '<br>⭐ ' + u.dust + '</div></div>';
+      });
+      el.innerHTML = html + '<div class="hint">Рейтинг обновляется после каждого урожая</div>';
+    })
+    .catch(function(){ el.innerHTML = '<div class="hint">Не удалось загрузить лидеров. Проверьте API_URL в начале файла.</div>'; });
+}
+
+document.querySelectorAll(".tab").forEach(function(b){
+  b.addEventListener("click", function(){
+    document.querySelectorAll(".tab").forEach(function(x){ x.classList.remove("active"); });
+    document.querySelectorAll(".tab-page").forEach(function(x){ x.classList.remove("active"); });
+    b.classList.add("active");
+    document.getElementById("tab-" + b.dataset.tab).classList.add("active");
+    if (b.dataset.tab === "top") loadTop();
+  });
+});
+
+renderGarden(); renderShop();
+setInterval(function(){
+  let changed = false;
+  S.cells.forEach(function(c){ if (c && cellState(c) === "ready") changed = true; });
+  if (changed) renderGarden();
+  else { /* обновить только таймеры */ }
+  document.getElementById("dust").textContent = S.dust;
+}, 2000);
 </script>
 </body>
 </html>
-
