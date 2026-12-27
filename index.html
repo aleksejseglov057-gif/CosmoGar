@@ -21,7 +21,13 @@
   .tab.active { background:#7c5cff; }
   .tab-page { display:none; }
   .tab-page.active { display:block; }
-  .world-banner { font-size:13px; opacity:.85; margin-bottom:10px; text-align:center; }
+  .world-banner { font-size:13px; opacity:.85; margin-bottom:8px; text-align:center; }
+  .weather-banner { font-size:13px; margin-bottom:10px; text-align:center; padding:8px;
+                    border-radius:12px; background:rgba(124,92,255,.18); border:1px solid rgba(124,92,255,.4); }
+  .quest { background:rgba(58,208,122,.12); border:1px solid rgba(58,208,122,.35); border-radius:14px;
+           padding:10px 12px; margin-bottom:10px; display:flex; align-items:center; gap:10px; }
+  .quest .qtext { flex:1; font-size:13px; line-height:1.4; }
+  .quest .qdone { font-size:12px; opacity:.7; }
   .garden { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .cell { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:14px;
           min-height:110px; display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -54,6 +60,7 @@
   .plant-row:hover { background:rgba(255,255,255,.12); }
   .plant-row.dis { opacity:.4; }
   .plant-row .pe { font-size:26px; }
+  .plant-row .rare { color:#ffd76e; font-size:11px; }
   #top-list .row { display:flex; align-items:center; gap:10px; padding:10px 12px; margin-bottom:6px;
                    border-radius:12px; background:rgba(255,255,255,.06); }
   #top-list .row.me { background:rgba(124,92,255,.35); border:1px solid #7c5cff; }
@@ -64,7 +71,7 @@
            background:rgba(255,255,255,.12); color:#e8ecff; font-weight:700; cursor:pointer; }
   #toast { position:fixed; left:50%; bottom:80px; transform:translateX(-50%); background:#3ad07a; color:#06280f;
            padding:10px 18px; border-radius:20px; font-weight:700; opacity:0; transition:opacity .3s; z-index:20;
-           pointer-events:none; }
+           pointer-events:none; max-width:88vw; text-align:center; }
   .hint { font-size:12px; opacity:.6; text-align:center; margin-top:8px; }
 </style>
 </head>
@@ -82,8 +89,10 @@
   <main>
     <section id="tab-garden" class="tab-page active">
       <div id="world-banner" class="world-banner"></div>
+      <div id="weather-banner"></div>
+      <div id="quest-box"></div>
       <div id="garden" class="garden"></div>
-      <div class="hint">Полив ускоряет рост. Грядки можно расширять в магазине.</div>
+      <div class="hint">Полив ускоряет рост. Следите за погодой и заданием дня!</div>
     </section>
     <section id="tab-shop" class="tab-page"><div id="shop"></div></section>
     <section id="tab-top" class="tab-page"><div id="top-list"></div></section>
@@ -104,21 +113,33 @@ const ME = {
 };
 
 const PLANTS = [
-  { id:"carrot",  name:"Комета-морковь",   emoji:"🥕", cost:10,  grow:20,  reward:25  },
-  { id:"tomato",  name:"Звёздный томат",   emoji:"🍅", cost:25,  grow:45,  reward:70  },
-  { id:"pumpkin", name:"Лунная тыква",     emoji:"🎃", cost:60,  grow:90,  reward:180 },
-  { id:"plum",    name:"Кристальная слива",emoji:"🍇", cost:150, grow:180, reward:500 }
+  { id:"carrot",  name:"Комета-морковь",    emoji:"🥕", cost:10,  grow:20,  reward:25   },
+  { id:"tomato",  name:"Звёздный томат",    emoji:"🍅", cost:25,  grow:45,  reward:70   },
+  { id:"pumpkin", name:"Лунная тыква",      emoji:"🎃", cost:60,  grow:90,  reward:180  },
+  { id:"plum",    name:"Кристальная слива", emoji:"🍇", cost:150, grow:180, reward:500  },
+  { id:"gold",    name:"Золотой кактус",    emoji:"🌵", cost:300, grow:240, reward:1200, rare:true }
 ];
 const WORLDS = [
   { id:"terra",  name:"Терра-теплица",  emoji:"🌍", cost:0,    mult:1.0 },
   { id:"mars",   name:"Марс",           emoji:"🪐", cost:1500, mult:1.5 },
   { id:"europa", name:"Европа",         emoji:"🌙", cost:6000, mult:2.0 }
 ];
+const WEATHERS = [
+  { id:"meteor",  name:"☄️ Метеоритный дождь", desc:"урожай ×2 до конца события", dur:120 },
+  { id:"frost",   name:"❄️ Космический холод",  desc:"растения растут медленнее",  dur:120 },
+  { id:"stardust",name:"✨ Звёздный дождь",     desc:"бонус +25 ⭐ каждому",       dur:60  }
+];
+const QUESTS = [
+  { id:"harvest", text:"Собери {n} урожаев",        ns:[3,5,8],  reward:100 },
+  { id:"water",   text:"Полей растения {n} раз",    ns:[4,6,10], reward:80  },
+  { id:"plant",   text:"Посади {n} растений",       ns:[3,5,7],  reward:80  }
+];
 
 let S = load();
 function load(){
   try { const s = JSON.parse(localStorage.getItem("cosmogar_v1")); if (s && s.cells) return s; } catch(e){}
-  return { dust:50, plots:9, world:"terra", auto:false, fert:0, worlds:["terra"], cells:Array(9).fill(null) };
+  return { dust:50, plots:9, world:"terra", auto:false, fert:0, worlds:["terra"], cells:Array(9).fill(null),
+           weather:null, quest:null };
 }
 function save(){ localStorage.setItem("cosmogar_v1", JSON.stringify(S)); }
 const world = () => WORLDS.find(w => w.id === S.world) || WORLDS[0];
@@ -136,7 +157,40 @@ function sendEvent(type, extra){
 function toast(msg){
   const t = document.getElementById("toast");
   t.textContent = msg; t.style.opacity = 1;
-  clearTimeout(t._h); t._h = setTimeout(function(){ t.style.opacity = 0; }, 1400);
+  clearTimeout(t._h); t._h = setTimeout(function(){ t.style.opacity = 0; }, 1600);
+}
+
+function todayKey(){
+  const d = new Date();
+  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
+}
+function initQuest(){
+  if (S.quest && S.quest.day === todayKey()) return;
+  const q = QUESTS[Math.floor(Math.random() * QUESTS.length)];
+  const n = q.ns[Math.floor(Math.random() * q.ns.length)];
+  S.quest = { day: todayKey(), type:q.id, n:n, reward:q.reward, progress:0, claimed:false };
+  save();
+}
+function bumpQuest(type){
+  if (!S.quest || S.quest.type !== type || S.quest.claimed) return;
+  S.quest.progress++;
+  if (S.quest.progress === S.quest.n) toast("📌 Задание дня выполнено! Заберите награду 🎁");
+  save(); renderQuest();
+}
+function questDone(){ return S.quest && S.quest.progress >= S.quest.n; }
+
+function weather(){
+  return (S.weather && S.weather.until > Date.now())
+    ? WEATHERS.find(w => w.id === S.weather.id) : null;
+}
+function maybeWeather(){
+  if (weather()) return;
+  if (Math.random() < 0.006){
+    const w = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+    S.weather = { id:w.id, until: Date.now() + w.dur * 1000 };
+    if (w.id === "stardust") S.dust += 25;
+    save(); toast(w.name + ": " + w.desc); renderGarden();
+  }
 }
 
 function cellState(c){
@@ -145,11 +199,31 @@ function cellState(c){
   return el >= c.grow ? "ready" : "growing";
 }
 
+function renderQuest(){
+  const box = document.getElementById("quest-box");
+  if (!S.quest){ box.innerHTML = ""; return; }
+  const Q = QUESTS.find(x => x.id === S.quest.type);
+  let html = '<div class="quest"><div class="qtext">📌 <b>Задание дня:</b> ' +
+    Q.text.replace("{n}", S.quest.n) + ' — ' + Math.min(S.quest.progress, S.quest.n) + '/' + S.quest.n +
+    ' · награда ⭐' + S.quest.reward + '</div>';
+  if (questDone() && !S.quest.claimed) html += '<button class="mini harvest" data-act="claim">🎁 Забрать</button>';
+  else if (S.quest.claimed) html += '<div class="qdone">✔ получено</div>';
+  html += '</div>';
+  box.innerHTML = html;
+}
+
 function renderGarden(){
   const g = document.getElementById("garden");
   document.getElementById("dust").textContent = S.dust;
   const w = world();
   document.getElementById("world-banner").textContent = w.emoji + " Мир: " + w.name + " — урожай ×" + w.mult;
+  const wb = document.getElementById("weather-banner");
+  const wt = weather();
+  if (wt){
+    const sec = Math.ceil((S.weather.until - Date.now()) / 1000);
+    wb.style.display = "block";
+    wb.textContent = wt.name + " — " + wt.desc + " · " + sec + " сек";
+  } else wb.style.display = "none";
   document.body.className = w.id;
   let html = "";
   for (let i = 0; i < S.plots; i++){
@@ -174,6 +248,7 @@ function renderGarden(){
     }
   }
   g.innerHTML = html;
+  renderQuest();
 }
 
 function openPlantModal(i){
@@ -181,10 +256,11 @@ function openPlantModal(i){
   let html = "<h3>Что посадим?</h3>";
   PLANTS.forEach(function(p){
     const ok = S.dust >= p.cost;
+    const rareTag = p.rare ? '<div class="rare">✨ редкое · большой урожай</div>' : '';
     html += '<div class="plant-row ' + (ok ? "" : "dis") + '" data-pick="' + p.id + '" data-cell="' + i + '">' +
       '<div class="pe">' + p.emoji + '</div>' +
       '<div><div class="title">' + p.name + '</div><div class="desc">рост ' + p.grow + ' сек, урожай ~' +
-      Math.round(p.reward * world().mult) + ' ⭐</div></div>' +
+      Math.round(p.reward * world().mult) + ' ⭐</div>' + rareTag + '</div>' +
       '<div class="title">⭐ ' + p.cost + '</div></div>';
   });
   html += '<button class="close" data-close="1">Закрыть</button>';
@@ -199,11 +275,13 @@ function act(i, actType){
   if (actType === "plant"){ openPlantModal(i); return; }
   if (actType === "harvest"){
     const p = PLANTS.find(x => x.id === c.plant);
-    let reward = Math.round(p.reward * world().mult * (c.watered ? 1.25 : 1) * (S.fert > 0 ? 2 : 1));
+    const wt = weather();
+    let reward = Math.round(p.reward * world().mult * (c.watered ? 1.25 : 1) * (S.fert > 0 ? 2 : 1) *
+               (wt && wt.id === "meteor" ? 2 : 1));
     if (S.fert > 0) S.fert--;
     S.dust += reward;
     S.cells[i] = null;
-    save(); sendEvent("harvest", { amount: reward });
+    save(); sendEvent("harvest", { amount: reward }); bumpQuest("harvest");
     toast("✨ +" + reward + " ⭐"); renderGarden(); renderShop();
     return;
   }
@@ -211,8 +289,18 @@ function act(i, actType){
     const el = (Date.now() - c.plantedAt) / 1000;
     const rem = Math.max(0, c.grow - el);
     c.grow = el + rem / 2; c.watered = true;
-    save(); sendEvent("water");
+    save(); sendEvent("water"); bumpQuest("water");
     toast("💧 Полито — рост быстрее!"); renderGarden();
+    return;
+  }
+  if (actType === "claim"){
+    if (S.quest && questDone() && !S.quest.claimed){
+      S.dust += S.quest.reward;
+      S.quest.claimed = true;
+      save(); sendEvent("quest");
+      toast("🎁 +" + S.quest.reward + " ⭐ за задание дня!");
+      renderGarden();
+    }
   }
 }
 
@@ -220,7 +308,7 @@ document.getElementById("garden").addEventListener("click", function(e){
   const t = e.target.closest("[data-act]");
   if (!t) return;
   const a = t.dataset.act;
-  if (a === "harvest" || a === "water"){ e.stopPropagation(); act(+t.dataset.i, a); }
+  if (a === "harvest" || a === "water" || a === "claim"){ e.stopPropagation(); act(+t.dataset.i || 0, a); }
   else if (a === "plant"){ act(+t.dataset.i, "plant"); }
 });
 
@@ -232,9 +320,12 @@ document.getElementById("modal").addEventListener("click", function(e){
   const i = +row.dataset.cell;
   if (S.dust < p.cost){ toast("Не хватает ⭐"); return; }
   S.dust -= p.cost;
-  let grow = p.grow; if (S.auto) grow /= 2;
+  let grow = p.grow;
+  if (S.auto) grow /= 2;
+  const wt = weather();
+  if (wt && wt.id === "frost") grow *= 1.5;
   S.cells[i] = { plant:p.id, plantedAt:Date.now(), grow:grow, watered:false };
-  save(); sendEvent("plant");
+  save(); sendEvent("plant"); bumpQuest("plant");
   closeModal(); renderGarden();
 });
 
@@ -317,12 +408,13 @@ document.querySelectorAll(".tab").forEach(function(b){
   });
 });
 
+initQuest();
 renderGarden(); renderShop();
 setInterval(function(){
+  maybeWeather();
   let changed = false;
   S.cells.forEach(function(c){ if (c && cellState(c) === "ready") changed = true; });
-  if (changed) renderGarden();
-  else { /* обновить только таймеры */ }
+  if (changed || weather()) renderGarden();
   document.getElementById("dust").textContent = S.dust;
 }, 2000);
 </script>
