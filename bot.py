@@ -1,296 +1,211 @@
 # -*- coding: utf-8 -*-
 """
-CosmoGar — бот-компаньон для игры «Космо-Огород».
-Команды: /start, /stats, /top. Плюс мини-сервер для приёма событий из игры
-и выдачи таблицы лидеров.
+CosmoGar bot — Telegram-бот космо-огорода со статистикой, лидербордом и мини-сервером.
+Требования: requirements.txt (pyTelegramBotAPI). Запуск: python bot.py
 """
-import os
 import json
-import time
+import os
 import threading
-import logging
-from html import escape
+import time
+from collections import defaultdict
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import telebot
 from telebot import types
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-log = logging.getLogger("cosmogar")
-
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "").strip()
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 PORT = int(os.environ.get("PORT", "8080"))
-PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN", "").strip()
-WEBAPP_URL = (
-    os.environ.get("WEBAPP_URL", "").strip()
-    or ("https://" + PUBLIC_DOMAIN if PUBLIC_DOMAIN else "")
-)
-DATA_FILE = "cosmo_data.json"
-DATA_LOCK = threading.Lock()
 
-DEFAULT_TOTALS = {"planted": 0, "watered": 0, "harvested": 0, "dust": 0}
+bot = telebot.TeleBot(BOT_TOKEN, skip_pending=True) if BOT_TOKEN else None
 
+DATA_FILE = "stats.json"
+_lock = threading.Lock()
 
-def load_data():
+def _load():
     try:
         with open(DATA_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            data = {}
+            return json.load(f)
     except Exception:
-        data = {}
-    data.setdefault("users", {})
-    totals = data.setdefault("totals", dict(DEFAULT_TOTALS))
-    for k, v in DEFAULT_TOTALS.items():
-        totals.setdefault(k, 0)
-    return data
+        return {}
 
+def _save(d):
+    with open(DATA_FILE, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
 
-def save_data(data):
-    try:
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False)
-    except Exception:
-        log.exception("Не удалось сохранить данные")
+def register_user(uid, name):
+    with _lock:
+        d = _load()
+        u = d.setdefault(str(uid), {"name": name, "harvested": 0, "watered": 0, "planted": 0, "dust": 0})
+        if name and u.get("name") != name:
+            u["name"] = name
+        _save(d)
+        return u
 
+def add_event(uid, name, etype, amount=0):
+    with _lock:
+        d = _load()
+        u = d.setdefault(str(uid), {"name": name, "harvested": 0, "watered": 0, "planted": 0, "dust": 0})
+        if name and u.get("name") != name:
+            u["name"] = name
+        if etype == "harvest":
+            u["harvested"] = u.get("harvested", 0) + 1
+            u["dust"] = u.get("dust", 0) + amount
+        elif etype == "water":
+            u["watered"] = u.get("watered", 0) + 1
+        elif etype == "plant":
+            u["planted"] = u.get("planted", 0) + 1
+        _save(d)
 
-def get_user(data, uid, name=""):
-    u = data["users"].setdefault(
-        str(uid),
-        {"name": name or "Космонавт", "planted": 0, "watered": 0, "harvested": 0, "dust": 0, "last_seen": 0},
-    )
-    if name:
-        u["name"] = name
-    return u
+def top_players(n=10):
+    d = _load()
+    arr = sorted(d.items(), key=lambda kv: (kv[1].get("harvested", 0), kv[1].get("dust", 0)), reverse=True)
+    return [(uid, u) for uid, u in arr[:n]]
 
+def totals():
+    d = _load()
+    players = len(d)
+    planted = sum(u.get("planted", 0) for u in d.values())
+    watered = sum(u.get("watered", 0) for u in d.values())
+    harvested = sum(u.get("harvested", 0) for u in d.values())
+    dust = sum(u.get("dust", 0) for u in d.values())
+    return players, planted, watered, harvested, dust
 
-def sorted_top(data, key, limit=10):
-    users = [u for u in data["users"].values() if u.get(key)]
-    users.sort(key=lambda u: u.get(key, 0), reverse=True)
-    return users[:limit]
+# ---------------- мини-сервер для игры ----------------
 
-
-MEDALS = ["🥇", "🥈", "🥉"]
-
-
-def leaderboard_lines(data, limit=10):
-    """Рейтинг по собранным урожаям, при равенстве — по пыли."""
-    users = sorted_top(data, "harvested", limit)
-    users2 = sorted_top(data, "dust", limit)
-    seen, merged = set(), []
-    for u in users + users2:
-        key = u.get("name", "") + str(u.get("last_seen", 0))
-        if id(u) not in seen:
-            merged.append(u)
-            seen.add(id(u))
-    lines = []
-    for i, u in enumerate(merged[:limit]):
-        medal = MEDALS[i] if i < 3 else str(i + 1) + "."
-        lines.append(
-            "{} {} — 🌾 {} урожаев, ⭐ {}".format(
-                medal, escape(str(u.get("name", "Космонавт"))), u.get("harvested", 0), u.get("dust", 0)
-            )
-        )
-    return lines
-
-
-def process_event(ev):
-    with DATA_LOCK:
-        data = load_data()
-        u = ev.get("user") or {}
-        uid = str(u.get("id") or "").strip()
-        if not uid:
-            return {"ok": False, "error": "no user id"}
-        user = get_user(data, uid, str(u.get("name") or "Космонавт")[:32])
-        t = str(ev.get("type") or "")
-        try:
-            amount = max(0, int(ev.get("amount", 0)))
-        except Exception:
-            amount = 0
-        if t == "plant":
-            user["planted"] = user.get("planted", 0) + 1
-            data["totals"]["planted"] += 1
-        elif t == "water":
-            user["watered"] = user.get("watered", 0) + 1
-            data["totals"]["watered"] += 1
-        elif t == "harvest":
-            user["harvested"] = user.get("harvested", 0) + 1
-            data["totals"]["harvested"] += 1
-        if t == "harvest" and amount:
-            user["dust"] = user.get("dust", 0) + amount
-            data["totals"]["dust"] += amount
-        user["last_seen"] = int(time.time())
-        save_data(data)
-    return {"ok": True}
-
-
-if not BOT_TOKEN:
-    raise SystemExit("BOT_TOKEN не задан! Добавьте переменную BOT_TOKEN в Railway → Variables.")
-
-bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
-
-
-@bot.message_handler(commands=["start"])
-def cmd_start(m):
-    rkb = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    rkb.add("📊 Моя статистика", "🏆 Лидеры")
-    bot.send_message(
-        m.chat.id,
-        "🌌 <b>Добро пожаловать в Космо-Огород!</b>\n\n"
-        "Вы — садовник на далёкой планете. Выращивайте космические растения, "
-        "собирайте звёздную пыль, покупайте улучшения и открывайте новые миры.\n\n"
-        "Нажмите кнопку «🌱 Играть» — и в добрый путь!",
-        reply_markup=rkb,
-    )
-    if WEBAPP_URL:
-        kb = types.InlineKeyboardMarkup()
-        kb.add(types.InlineKeyboardButton("🌱 Играть", web_app=types.WebAppInfo(url=WEBAPP_URL)))
-        bot.send_message(m.chat.id, "🌱 Кнопка игры — здесь:", reply_markup=kb)
-    else:
-        bot.send_message(
-            m.chat.id,
-            "⚠️ Кнопка игры пока не настроена: добавьте домен Railway в переменную WEBAPP_URL "
-            "или убедитесь, что деплой Railway прошёл успешно.",
-        )
-
-
-def stats_text(data):
-    t = data["totals"]
-    top = leaderboard_lines(data, 3)
-    lines = ["📊 <b>Статистика огорода</b>", ""]
-    lines.append("Космонавтов-садовников на борту: <b>{}</b>".format(len(data["users"])))
-    lines.append("Засажено грядок: <b>{}</b> 🌱".format(t["planted"]))
-    lines.append("Поливов сделано: <b>{}</b> 💧".format(t["watered"]))
-    lines.append("Урожаев собрано: <b>{}</b> 🌾".format(t["harvested"]))
-    lines.append("Звёздной пыли заработано: <b>{}</b> ⭐".format(t["dust"]))
-    lines.append("")
-    if top:
-        lines.append("🏆 <b>Лидеры сейчас:</b>")
-        lines.extend(top)
-    lines.append("")
-    lines.append("Каждый новый игрок приближает открытие новых планет 🚀")
-    return "\n".join(lines)
-
-
-def top_text(data):
-    lines = leaderboard_lines(data, 10)
-    return "\n".join(["🏆 <b>Лидеры Космо-Огорода</b>", ""] + lines + ["", "Урожай ещё не собран? Всё впереди! 🌱"])
-
-
-@bot.message_handler(commands=["stats"])
-def cmd_stats(m):
-    with DATA_LOCK:
-        data = load_data()
-    bot.send_message(m.chat.id, stats_text(data))
-
-
-@bot.message_handler(commands=["top"])
-def cmd_top(m):
-    with DATA_LOCK:
-        data = load_data()
-    bot.send_message(m.chat.id, top_text(data))
-
-
-@bot.message_handler(func=lambda m: m.text == "📊 Моя статистика")
-def btn_stats(m):
-    cmd_stats(m)
-
-
-@bot.message_handler(func=lambda m: m.text == "🏆 Лидеры")
-def btn_top(m):
-    cmd_top(m)
-
-
-PAGE = """<!DOCTYPE html><html><head><meta charset="utf-8">
-<title>CosmoGar</title></head><body style="background:#0b0e1a;color:#e8ecff;
-font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh">
-<div style="text-align:center"><h1>🌌 Космо-Огород</h1>
-<p>Сервер бота работает. Откройте игру через кнопку «🌱 Играть» в Telegram.</p></div>
-</body></html>"""
-
-
-class ApiHandler(BaseHTTPRequestHandler):
-    def _send(self, code, body, ctype="application/json; charset=utf-8"):
-        raw = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        try:
-            self.wfile.write(raw)
-        except Exception:
-            pass
-
-    def _cors(self):
-        self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
+        self.wfile.write(body)
 
     def do_OPTIONS(self):
-        self._cors()
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.end_headers()
 
     def do_GET(self):
-        path = self.path.split("?")[0]
-        if path == "/api/leaderboard":
-            with DATA_LOCK:
-                data = load_data()
-            top = []
-            for u in sorted_top(data, "harvested", 10):
-                top.append({"id": None, "name": u.get("name", "Космонавт"),
-                            "harvested": u.get("harvested", 0), "dust": u.get("dust", 0)})
-            self._send(200, {"ok": True, "top": top})
-        elif path == "/api/stats":
-            with DATA_LOCK:
-                data = load_data()
-            self._send(200, {"ok": True, "totals": data["totals"], "players": len(data["users"])})
+        if self.path.startswith("/api/leaderboard"):
+            arr = []
+            medals = ["🥇", "🥈", "🥉"]
+            for i, (uid, u) in enumerate(top_players(10)):
+                arr.append({
+                    "name": u.get("name", "Космонавт"),
+                    "harvested": u.get("harvested", 0),
+                    "dust": u.get("dust", 0),
+                })
+            self._send({"ok": True, "top": arr})
+        elif self.path.startswith("/ping"):
+            self._send({"ok": True, "pong": True})
         else:
-            self._send(200, PAGE.encode("utf-8"), ctype="text/html; charset=utf-8")
+            self._send({"ok": False, "error": "not found"})
 
     def do_POST(self):
-        path = self.path.split("?")[0]
-        if path != "/api/event":
-            self._send(404, {"ok": False, "error": "not found"})
+        if not self.path.startswith("/api/event"):
+            self._send({"ok": False})
             return
         try:
-            length = int(self.headers.get("Content-Length", 0) or 0)
-            body = self.rfile.read(length) if length else b"{}"
-            ev = json.loads(body.decode("utf-8"))
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or b"{}")
         except Exception:
-            self._send(400, {"ok": False, "error": "bad json"})
+            self._send({"ok": False})
             return
-        self._send(200, process_event(ev))
+        user = data.get("user") or {}
+        uid = str(user.get("id") or "")
+        name = user.get("name") or "Космонавт"
+        if uid:
+            add_event(uid, name, data.get("type", ""), data.get("amount", 0))
+        self._send({"ok": True})
 
-    def log_message(self, fmt, *args):
+    def log_message(self, *a):
         pass
 
+def run_server():
+    httpd = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    print("CosmoGar HTTP-сервер слушает порт " + str(PORT))
+    httpd.serve_forever()
 
-def run_http():
-    try:
-        server = ThreadingHTTPServer(("0.0.0.0", PORT), ApiHandler)
-    except OSError:
-        log.info("Порт %s занят — HTTP-сервер не запущен (бот продолжит работу)", PORT)
-        return
-    log.info("CosmoGar HTTP-сервер слушает порт %s", PORT)
-    server.serve_forever()
+# ---------------- команды бота ----------------
 
+if bot:
+    @bot.message_handler(commands=["start"])
+    def cmd_start(m):
+        register_user(m.from_user.id, m.from_user.first_name or m.from_user.username or "Космонавт")
+        kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
+        kb.row(types.KeyboardButton("🌱 Играть"), types.KeyboardButton("📊 Моя статистика"))
+        kb.row(types.KeyboardButton("🏆 Лидеры"))
+        webapp = types.WebAppInfo(url="https://ВАШ-ЛОГИН.github.io/CosmoGar/")
+        btn = types.KeyboardButton("🚀 Открыть огород", web_app=webapp)
+        kb.row(btn)
+        bot.send_message(m.chat.id,
+            "🌌 Добро пожаловать в Космо-Огород!\n\n"
+            "Вы — садовник на дальней планете. Выращивайте космические растения, "
+            "собирайте звёздную пыль, покупайте улучшения и открывайте новые миры.\n\n"
+            "Нажмите кнопку «🌱 Играть» — и в добрый путь!", reply_markup=kb)
 
-if __name__ == "__main__":
-    log.info("CosmoGar bot запущен!")
-    threading.Thread(target=run_http, daemon=True).start()
-    bot.infinity_polling(skip_pending=True, timeout=30)
+    @bot.message_handler(func=lambda m: m.text == "🌱 Играть")
+    def play(m):
+        cmd_start(m)
 
-# ---------- запуск ----------
+    @bot.message_handler(func=lambda m: m.text in ("📊 Моя статистика",) or m.text.startswith("/stats"))
+    def stats(m):
+        u = register_user(m.from_user.id, m.from_user.first_name or m.from_user.username or "Космонавт")
+        players, planted, watered, harvested, dust = totals()
+        bot.send_message(m.chat.id,
+            "📊 Статистика огорода\n\n"
+            "Космонавтов-садовников на борту: " + str(players) + "\n"
+            "Всего посажено: " + str(planted) + "\n"
+            "Всего полито: " + str(watered) + "\n"
+            "Всего урожаев: " + str(harvested) + "\n"
+            "Звёздной пыли собрано: " + str(dust) + " ⭐\n\n"
+            "Каждый новый игрок приближает открытие новых планет! 🚀")
 
-async def main():
-    load_stats()
-    print("CosmoGar bot запущен!")
-    await asyncio.gather(run_web_server(), reminder_loop(), dp.start_polling(bot))
+    @bot.message_handler(func=lambda m: m.text == "🏆 Лидеры" or m.text.startswith("/top"))
+    def top(m):
+        t = top_players(10)
+        if not t:
+            bot.send_message(m.chat.id, "Пока пусто — станьте первым чемпионом огорода! 🌱")
+            return
+        medals = ["🥇", "🥈", "🥉"]
+        lines = ["🏆 Лидеры Космо-Огорода\n"]
+        for i, (uid, u) in enumerate(t):
+            mark = medals[i] if i < 3 else str(i + 1) + "."
+            me = " — это вы!" if str(uid) == str(m.from_user.id) else ""
+            lines.append(mark + " " + u.get("name", "Космонавт") + me +
+                         "\n    🌾 " + str(u.get("harvested", 0)) + " урожаев · ⭐ " + str(u.get("dust", 0)))
+        bot.send_message(m.chat.id, "\n".join(lines))
 
+    def reminder_loop():
+        # напоминание «Урожай созрел!» в 19:00 по Москве
+        import zoneinfo
+        tz = zoneinfo.ZoneInfo("Europe/Moscow")
+        while True:
+            now = datetime.now(tz)
+            target = now.replace(hour=19, minute=0, second=0, microsecond=0)
+            if now >= target:
+                target = target.replace(day=target.day + 1)
+            time.sleep(max(1, (target - now).total_seconds()))
+            d = _load()
+            for uid in list(d.keys()):
+                try:
+                    bot.send_message(int(uid), "🍅 Урожай созрел! Загляните в Космо-Огород — грядки ждут вас!")
+                except Exception:
+                    pass
 
-if __name__ == "__main__":
-    asyncio.run(main())
+    if BOT_TOKEN:
+        threading.Thread(target=reminder_loop, daemon=True).start()
+        threading.Thread(target=run_server, daemon=True).start()
+        print("CosmoGar bot запущен!")
+        bot.infinity_polling(skip_pending=True)
+    else:
+        run_server()
+else:
+    run_server()
