@@ -21,14 +21,14 @@
   .tab.active { background:#7c5cff; }
   .tab-page { display:none; }
   .tab-page.active { display:block; }
-  #banner-zone { margin-bottom:10px; }
-  .world-banner { font-size:13px; opacity:.85; margin-bottom:8px; text-align:center; }
-  .weather { font-size:12px; text-align:center; padding:7px 10px; margin-bottom:8px; border-radius:10px;
-             background:rgba(124,92,255,.25); border:1px solid rgba(124,92,255,.5); }
-  .task { font-size:12px; text-align:center; padding:8px 10px; border-radius:10px; margin-bottom:8px;
-          background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12); }
-  .task.done { background:rgba(58,208,122,.18); border-color:rgba(58,208,122,.5); }
-  .task button { margin-left:8px; }
+  .world-banner { font-size:13px; opacity:.85; margin-bottom:10px; text-align:center; }
+  #task-banner { background:rgba(124,92,255,.25); border:1px solid rgba(124,92,255,.6);
+                 border-radius:14px; padding:10px 12px; margin-bottom:10px; font-size:13px;
+                 text-align:center; }
+  #task-banner .tbtn { display:inline-block; margin-top:8px; padding:8px 16px; border:none;
+                 border-radius:10px; background:#3ad07a; color:#06280f; font-weight:700;
+                 font-size:13px; cursor:pointer; }
+  #task-banner .wline { font-size:12px; margin-top:6px; opacity:.9; }
   .garden { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
   .cell { background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); border-radius:14px;
           min-height:110px; display:flex; flex-direction:column; align-items:center; justify-content:center;
@@ -88,7 +88,8 @@
   </nav>
   <main>
     <section id="tab-garden" class="tab-page active">
-      <div id="banner-zone"></div>
+      <div id="world-banner" class="world-banner"></div>
+      <div id="task-banner"></div>
       <div id="garden" class="garden"></div>
       <div class="hint">Полив ускоряет рост. Грядки можно расширять в магазине.</div>
     </section>
@@ -99,7 +100,6 @@
   <div id="toast"></div>
 </div>
 <script>
-// ⚠️ Домен от Railway, без слэша в конце:
 const API_URL = "https://web-production-de9f3e8c.up.railway.app";
 
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -118,29 +118,28 @@ const PLANTS = [
   { id:"cactus",  name:"Золотой кактус",    emoji:"🌵", cost:300, grow:240, reward:1200 }
 ];
 const WORLDS = [
-  { id:"terra",  name:"Терра-теплица",  emoji:"🌍", cost:0,    mult:1.0 },
-  { id:"mars",   name:"Марс",           emoji:"🪐", cost:1500, mult:1.5 },
-  { id:"europa", name:"Европа",         emoji:"🌙", cost:6000, mult:2.0 }
+  { id:"terra",  name:"Терра-теплица", emoji:"🌍", cost:0,    mult:1.0 },
+  { id:"mars",   name:"Марс",          emoji:"🪐", cost:1500, mult:1.5 },
+  { id:"europa", name:"Европа",        emoji:"🌙", cost:6000, mult:2.0 }
 ];
-const WEATHERS = [
-  { id:"meteor", emoji:"☄️", name:"Метеоритный дождь", desc:"все урожаи дают ×2 пыли" },
-  { id:"cold",   emoji:"❄️", name:"Космический холод", desc:"новые растения растут в 1.5 раза медленнее" },
-  { id:"stars",  emoji:"✨", name:"Звёздный дождь",    desc:"+25 ⭐ мгновенно" }
-];
-const DAILY_TASKS = [
-  { id:"harvest", text:"Собрать {n} урожаев",   ns:[3,4,5,6,8] },
-  { id:"water",   text:"Полить {n} растений",   ns:[3,4,5,6,8] },
-  { id:"plant",   text:"Посадить {n} растений", ns:[3,4,5,6,8] }
-];
+const WEATHERS = {
+  meteor: { name:"☄️ Метеоритный дождь", desc:"урожай ×2" },
+  cold:   { name:"❄️ Космический холод", desc:"рост в 1,5 раза медленнее" },
+  stars:  { name:"✨ Звёздный дождь",    desc:"+25 ⭐ мгновенно" }
+};
 
 let S = load();
 function load(){
-  try { const s = JSON.parse(localStorage.getItem("cosmogar_v1")); if (s && s.cells) return s; } catch(e){}
+  try { const s = JSON.parse(localStorage.getItem("cosmogar_v2")); if (s && s.cells) return s; } catch(e){}
   return { dust:50, plots:9, world:"terra", auto:false, fert:0, worlds:["terra"],
-           cells:Array(9).fill(null), task:null, weather:null };
+           cells:Array(9).fill(null), task:null };
 }
-function save(){ localStorage.setItem("cosmogar_v1", JSON.stringify(S)); }
+function save(){ localStorage.setItem("cosmogar_v2", JSON.stringify(S)); }
 const world = () => WORLDS.find(w => w.id === S.world) || WORLDS[0];
+const today = () => new Date().toDateString();
+
+let weather = { id:null, until:0 };
+let lastBannerKey = "";
 
 function sendEvent(type, extra){
   extra = extra || {};
@@ -158,99 +157,100 @@ function toast(msg){
   clearTimeout(t._h); t._h = setTimeout(function(){ t.style.opacity = 0; }, 1400);
 }
 
+/* ---------- Задание дня ---------- */
+const TASK_TYPES = [
+  { id:"plant",   verb:"Посадить",  min:2, max:5 },
+  { id:"water",   verb:"Полить",    min:3, max:6 },
+  { id:"harvest", verb:"Собрать",   min:3, max:8 }
+];
+function taskText(t){
+  const tt = TASK_TYPES.find(x => x.id === t.type);
+  return tt.verb + " " + t.target + " " + (t.type === "plant" ? "растения" : t.type === "water" ? "растений" : "урожаев");
+}
+function ensureTask(){
+  if (S.task && S.task.day === today()) return;
+  const tt = TASK_TYPES[Math.floor(Math.random() * TASK_TYPES.length)];
+  const target = tt.min + Math.floor(Math.random() * (tt.max - tt.min + 1));
+  S.task = { type:tt.id, target:target, progress:0, claimed:false, day:today(), reward:80 + Math.floor(Math.random() * 21) };
+  save();
+}
+function bump(type){
+  if (!S.task || S.task.claimed || S.task.type !== type) return;
+  if (S.task.progress >= S.task.target) return;
+  S.task.progress++;
+  save(); renderBanner(true);
+}
+function claimReward(){
+  const t = S.task;
+  if (!t || t.claimed || t.progress < t.target) return;
+  t.claimed = true;
+  S.dust += t.reward;
+  save();
+  sendEvent("quest_done", { amount: t.reward });
+  toast("🎁 +" + t.reward + " ⭐ за задание!");
+  renderBanner(true); renderGarden();
+}
+
+/* ---------- Погода ---------- */
+function maybeStartWeather(){
+  if (weather.id && Date.now() < weather.until) return;
+  if (Math.random() < 0.04){
+    const ids = Object.keys(WEATHERS);
+    weather = { id: ids[Math.floor(Math.random() * ids.length)], until: Date.now() + 120000 };
+    if (weather.id === "stars"){
+      S.dust += 25; save();
+      toast("✨ Звёздный дождь: +25 ⭐");
+    } else {
+      toast(WEATHERS[weather.id].name + " — " + WEATHERS[weather.id].desc + "!");
+    }
+    renderBanner(true);
+  }
+}
+function weatherActive(){ return weather.id && Date.now() < weather.until; }
+
+/* ---------- Рендеры ---------- */
+function renderBanner(force){
+  ensureTask();
+  const el = document.getElementById("task-banner");
+  const t = S.task;
+  let key = t.progress + "|" + t.claimed + "|" + (weatherActive() ? weather.id : "");
+  if (!force && key === lastBannerKey) { updateCountdown(); return; }
+  lastBannerKey = key;
+
+  let html = "📌 Задание дня: " + taskText(t) + " (" + t.progress + "/" + t.target + ")";
+  if (t.claimed) {
+    html += " — выполнено ✔";
+  } else if (t.progress >= t.target) {
+    html += '<br><button class="tbtn" data-claim="1">🎁 Забрать награду: +' + t.reward + ' ⭐</button>';
+  }
+  if (weatherActive()){
+    const left = Math.max(0, Math.ceil((weather.until - Date.now()) / 1000));
+    html += '<div class="wline" id="wline">' + WEATHERS[weather.id].name + " (" + WEATHERS[weather.id].desc + ") — " + left + " с</div>";
+  } else {
+    html += '<div class="wline" id="wline"></div>';
+  }
+  el.innerHTML = html;
+}
+function updateCountdown(){
+  if (!weatherActive()) return;
+  const el = document.getElementById("wline");
+  if (!el) return;
+  const left = Math.max(0, Math.ceil((weather.until - Date.now()) / 1000));
+  el.textContent = WEATHERS[weather.id].name + " (" + WEATHERS[weather.id].desc + ") — " + left + " с";
+}
+
 function cellState(c){
   if (!c) return "empty";
   const el = (Date.now() - c.plantedAt) / 1000;
   return el >= c.grow ? "ready" : "growing";
 }
 
-// ---------- Задание дня ----------
-function todayKey(){
-  const d = new Date();
-  return d.getFullYear() + "-" + (d.getMonth() + 1) + "-" + d.getDate();
-}
-function ensureTask(){
-  const k = todayKey();
-  if (S.task && S.task.day === k) return;
-  let seed = 0;
-  for (let i = 0; i < k.length; i++) seed = (seed * 31 + k.charCodeAt(i)) % 100000;
-  const t = DAILY_TASKS[seed % DAILY_TASKS.length];
-  const n = t.ns[(seed >> 3) % t.ns.length];
-  S.task = { day:k, type:t.id, n:n, done:0, reward:80 + (seed % 5) * 5, claimed:false };
-}
-
-// ---------- Космическая погода ----------
-function weatherExpire(){
-  if (S.weather && Date.now() > S.weather.until){
-    S.weather = null; save(); renderBanner(); return true;
-  }
-  return false;
-}
-function maybeWeather(){
-  if (weatherExpire()) return;
-  if (S.weather) return;
-  if (Math.random() < 0.01){
-    const w = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
-    S.weather = { id:w.id, until:Date.now() + 120000 };
-    if (w.id === "stars"){ S.dust += 25; toast("✨ Звёздный дождь: +25 ⭐"); }
-    else toast(w.emoji + " " + w.name + "!");
-    save(); renderBanner(); renderGarden();
-  }
-}
-
-// ---------- Баннер: задание + погода ----------
-function renderBanner(){
-  ensureTask();
-  const zone = document.getElementById("banner-zone");
-  const w = world();
-  let html = '<div class="world-banner">' + w.emoji + " Мир: " + w.name + " — урожай ×" + w.mult + '</div>';
-  if (S.weather){
-    const we = WEATHERS.find(x => x.id === S.weather.id) || WEATHERS[0];
-    const left = Math.max(0, Math.ceil((S.weather.until - Date.now()) / 1000));
-    html += '<div class="weather">' + we.emoji + " " + we.name + " — " + we.desc +
-            ' (<span id="weather-count">' + left + '</span> с)</div>';
-  }
-  const t = S.task;
-  const dt = DAILY_TASKS.find(x => x.id === t.type) || DAILY_TASKS[0];
-  const label = dt.text.replace("{n}", t.n);
-  if (t.claimed){
-    html += '<div class="task done">📌 ' + label + ' — выполнено ✔</div>';
-  } else if (t.done >= t.n){
-    html += '<div class="task done">📌 ' + label + ' — готово!' +
-            ' <button id="claim-btn" class="mini harvest">🎁 Забрать награду (+' + t.reward + ' ⭐)</button></div>';
-  } else {
-    html += '<div class="task">📌 Задание дня: ' + label + ' (' + t.done + '/' + t.n + ')</div>';
-  }
-  zone.innerHTML = html;
-}
-
-// Клики по баннеру — один постоянный обработчик, кнопка не пересоздаётся без причины
-document.getElementById("banner-zone").addEventListener("click", function(e){
-  const b = e.target.closest("#claim-btn");
-  if (!b) return;
-  ensureTask();
-  if (S.task.done >= S.task.n && !S.task.claimed){
-    S.task.claimed = true;
-    S.dust += S.task.reward;
-    save(); sendEvent("task", { amount:S.task.reward });
-    document.getElementById("dust").textContent = S.dust;
-    toast("🎁 +" + S.task.reward + " ⭐ за задание дня!");
-    renderBanner();
-  }
-});
-
-function bumpTask(type){
-  ensureTask();
-  if (S.task.claimed || S.task.type !== type) return;
-  S.task.done++;
-  save();
-  renderBanner();
-}
-
 function renderGarden(){
   const g = document.getElementById("garden");
   document.getElementById("dust").textContent = S.dust;
   const w = world();
+  document.getElementById("world-banner").textContent = w.emoji + " Мир: " + w.name + " — урожай ×" + w.mult;
+  document.body.className = w.id;
   let html = "";
   for (let i = 0; i < S.plots; i++){
     const c = S.cells[i];
@@ -258,7 +258,7 @@ function renderGarden(){
     if (st === "empty"){
       html += '<div class="cell" data-act="plant" data-i="' + i + '"><div class="emoji">➕</div><div class="label">Посадить</div></div>';
     } else {
-      const p = PLANTS.find(x => x.id === c.plant) || PLANTS[0];
+      const p = PLANTS.find(x => x.id === c.plant);
       let el = (Date.now() - c.plantedAt) / 1000;
       let pct = Math.min(100, Math.round(el / c.grow * 100));
       if (st === "ready"){
@@ -300,12 +300,12 @@ function act(i, actType){
   if (actType === "harvest"){
     const p = PLANTS.find(x => x.id === c.plant);
     let reward = Math.round(p.reward * world().mult * (c.watered ? 1.25 : 1) * (S.fert > 0 ? 2 : 1));
-    if (S.weather && S.weather.id === "meteor") reward *= 2;
+    if (weatherActive() && weather.id === "meteor") reward *= 2;
     if (S.fert > 0) S.fert--;
     S.dust += reward;
     S.cells[i] = null;
     save(); sendEvent("harvest", { amount: reward });
-    bumpTask("harvest");
+    bump("harvest");
     toast("✨ +" + reward + " ⭐"); renderGarden(); renderShop();
     return;
   }
@@ -314,33 +314,61 @@ function act(i, actType){
     const rem = Math.max(0, c.grow - el);
     c.grow = el + rem / 2; c.watered = true;
     save(); sendEvent("water");
-    bumpTask("water");
+    bump("water");
     toast("💧 Полито — рост быстрее!"); renderGarden();
   }
 }
 
-document.getElementById("garden").addEventListener("click", function(e){
-  const t = e.target.closest("[data-act]");
-  if (!t) return;
-  const a = t.dataset.act;
-  if (a === "harvest" || a === "water"){ e.stopPropagation(); act(+t.dataset.i, a); }
-  else if (a === "plant"){ act(+t.dataset.i, "plant"); }
-});
+/* ---------- Один общий обработчик кликов (делегирование) ---------- */
+document.addEventListener("click", function(e){
+  const claim = e.target.closest("[data-claim]");
+  if (claim){ claimReward(); return; }
 
-document.getElementById("modal").addEventListener("click", function(e){
-  if (e.target.id === "modal" || e.target.dataset.close){ closeModal(); return; }
-  const row = e.target.closest("[data-pick]");
-  if (!row) return;
-  const p = PLANTS.find(x => x.id === row.dataset.pick);
-  const i = +row.dataset.cell;
-  if (S.dust < p.cost){ toast("Не хватает ⭐"); return; }
-  S.dust -= p.cost;
-  let grow = p.grow; if (S.auto) grow /= 2;
-  if (S.weather && S.weather.id === "cold") grow *= 1.5;
-  S.cells[i] = { plant:p.id, plantedAt:Date.now(), grow:grow, watered:false };
-  save(); sendEvent("plant");
-  bumpTask("plant");
-  closeModal(); renderGarden();
+  const pick = e.target.closest("[data-pick]");
+  if (pick){
+    const p = PLANTS.find(x => x.id === pick.dataset.pick);
+    const i = +pick.dataset.cell;
+    if (S.dust < p.cost){ toast("Не хватает ⭐"); return; }
+    S.dust -= p.cost;
+    let grow = p.grow;
+    if (S.auto) grow /= 2;
+    if (weatherActive() && weather.id === "cold") grow *= 1.5;
+    S.cells[i] = { plant:p.id, plantedAt:Date.now(), grow:grow, watered:false };
+    save(); sendEvent("plant");
+    bump("plant");
+    closeModal(); renderGarden();
+    return;
+  }
+
+  const actEl = e.target.closest("[data-act]");
+  if (actEl && actEl.dataset.act !== "none"){
+    if (actEl.dataset.act === "harvest" || actEl.dataset.act === "water") e.stopPropagation();
+    act(+actEl.dataset.i, actEl.dataset.act);
+    return;
+  }
+
+  if (e.target.id === "modal" || e.target.closest("[data-close]")){ closeModal(); return; }
+
+  const shopBtn = e.target.closest("[data-shop]");
+  if (shopBtn){
+    const sh = document.getElementById("shop");
+    const it = sh._items[+shopBtn.dataset.shop];
+    if (!it || it.done || S.dust < it.cost) return;
+    S.dust -= it.cost;
+    it.action();
+    save(); renderShop(); renderGarden();
+    toast("🛒 Куплено!");
+  }
+}, true);
+
+document.addEventListener("click", function(e){
+  const tab = e.target.closest(".tab");
+  if (!tab) return;
+  document.querySelectorAll(".tab").forEach(function(x){ x.classList.remove("active"); });
+  document.querySelectorAll(".tab-page").forEach(function(x){ x.classList.remove("active"); });
+  tab.classList.add("active");
+  document.getElementById("tab-" + tab.dataset.tab).classList.add("active");
+  if (tab.dataset.tab === "top") loadTop();
 });
 
 function renderShop(){
@@ -381,17 +409,6 @@ function renderShop(){
   sh._items = items;
 }
 
-document.getElementById("shop").addEventListener("click", function(e){
-  const b = e.target.closest("[data-shop]");
-  if (!b) return;
-  const it = this._items[+b.dataset.shop];
-  if (!it || it.done || S.dust < it.cost) return;
-  S.dust -= it.cost;
-  it.action();
-  save(); renderShop(); renderGarden();
-  toast("🛒 Куплено!");
-});
-
 function loadTop(){
   const el = document.getElementById("top-list");
   el.innerHTML = '<div class="hint">Загрузка…</div>';
@@ -412,30 +429,16 @@ function loadTop(){
     .catch(function(){ el.innerHTML = '<div class="hint">Не удалось загрузить лидеров. Проверьте API_URL в начале файла.</div>'; });
 }
 
-document.querySelectorAll(".tab").forEach(function(b){
-  b.addEventListener("click", function(){
-    document.querySelectorAll(".tab").forEach(function(x){ x.classList.remove("active"); });
-    document.querySelectorAll(".tab-page").forEach(function(x){ x.classList.remove("active"); });
-    b.classList.add("active");
-    document.getElementById("tab-" + b.dataset.tab).classList.add("active");
-    if (b.dataset.tab === "top") loadTop();
-  });
-});
+renderGarden(); renderShop(); renderBanner(true);
 
-ensureTask();
-renderGarden(); renderBanner(); renderShop();
 setInterval(function(){
-  const expired = weatherExpire();
-  if (!expired) maybeWeather();
-  const wc = document.getElementById("weather-count");
-  if (wc && S.weather){
-    const left = Math.max(0, Math.ceil((S.weather.until - Date.now()) / 1000));
-    wc.textContent = left;
-  }
+  maybeStartWeather();
+  if (weather.id && !weatherActive()){ weather.id = null; renderBanner(true); }
   let changed = false;
   S.cells.forEach(function(c){ if (c && cellState(c) === "ready") changed = true; });
   if (changed) renderGarden();
   document.getElementById("dust").textContent = S.dust;
+  updateCountdown();
 }, 2000);
 </script>
 </body>
