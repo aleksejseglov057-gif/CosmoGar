@@ -2,308 +2,164 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Космо-Огород 🌱</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Космо-Огород</title>
 <style>
-* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-body {
-  font-family:-apple-system,'Segoe UI',Roboto,sans-serif;
-  color:#fff; min-height:100vh; overflow-x:hidden;
-  background:#0b0b2a; transition:background 1.2s ease;
-  user-select:none; -webkit-user-select:none; touch-action:manipulation;
-}
-#stars { position:fixed; inset:0; pointer-events:none; z-index:0; }
-.star { position:absolute; background:#fff; border-radius:50%; animation:twinkle 3s infinite; opacity:.7; }
-@keyframes twinkle { 0%,100%{opacity:.15;} 50%{opacity:.9;} }
-.wrap { position:relative; z-index:1; max-width:520px; margin:0 auto; padding:16px 14px 90px; }
-header { text-align:center; padding:10px 0 6px; }
-.planet-badge { display:inline-block; font-size:13px; background:rgba(255,255,255,.12); border-radius:20px; padding:5px 14px; backdrop-filter:blur(4px); }
-#dust { font-size:42px; font-weight:800; margin:10px 0 2px; text-shadow:0 0 18px rgba(120,220,255,.55); }
-.sub { font-size:13px; color:#b9c4ff; }
-#garden { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; min-height:70px; padding:12px 0; }
-.pot { width:62px; height:62px; display:flex; align-items:center; justify-content:center; font-size:34px; background:rgba(255,255,255,.09); border-radius:16px; cursor:pointer; transition:transform .12s; }
-.pot:active { transform:scale(.9); }
-.pot.ripe { background:rgba(255,235,120,.18); box-shadow:0 0 16px rgba(255,220,80,.55); animation:bob 1.6s ease-in-out infinite; }
-.pot.seed { opacity:.55; font-size:26px; }
-@keyframes bob { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-5px);} }
-#bigBtn { display:block; margin:8px auto 18px; width:190px; height:190px; border-radius:50%; border:none; cursor:pointer;
-  font-size:64px; background:radial-gradient(circle at 32% 28%, #7ef7c8, #21b573 60%, #0e7a4a);
-  box-shadow:0 10px 30px rgba(40,220,150,.45), inset 0 -8px 18px rgba(0,0,0,.25);
-  transition:transform .08s; }
-#bigBtn:active { transform:scale(.93); }
-#bigBtn span { display:block; font-size:14px; color:#073b26; font-weight:700; margin-top:2px; }
-h2 { font-size:15px; letter-spacing:.06em; text-transform:uppercase; color:#9fb4ff; margin:6px 0 10px; }
-#shop { display:flex; flex-direction:column; gap:9px; }
-.card { display:flex; align-items:center; gap:11px; background:rgba(255,255,255,.08); border-radius:16px; padding:11px 12px; backdrop-filter:blur(6px); }
-.c-ico { font-size:28px; }
-.c-txt { flex:1; }
-.c-name { font-weight:700; font-size:14px; }
-.lvl { color:#ffd66e; font-size:12px; font-weight:600; }
-.c-desc { font-size:12px; color:#aeb8dd; margin-top:2px; }
-.c-buy { border:none; border-radius:12px; padding:9px 12px; font-size:13px; font-weight:700; cursor:pointer; background:linear-gradient(135deg,#ffd66e,#ff9d3f); color:#43240a; white-space:nowrap; }
-.c-buy:disabled { background:rgba(255,255,255,.15); color:#8e97bd; }
-.row-btns { display:flex; gap:9px; margin-top:16px; }
-.act { flex:1; border:none; border-radius:14px; padding:13px 8px; font-size:13.5px; font-weight:700; cursor:pointer; background:rgba(255,255,255,.12); color:#fff; }
-#dailyBtn { background:linear-gradient(135deg,#b06bff,#ff6bc0); animation:bob 2.2s infinite; }
-.comet { position:fixed; font-size:42px; z-index:5; cursor:pointer; filter:drop-shadow(0 0 12px #ffcf6e); animation:spin 2.5s linear infinite; }
-@keyframes spin { from{transform:rotate(-12deg) scale(1);} 50%{transform:rotate(12deg) scale(1.15);} to{transform:rotate(-12deg) scale(1);} }
-#toast { position:fixed; top:14px; left:50%; transform:translateX(-50%) translateY(-70px); background:rgba(20,20,45,.92); border:1px solid rgba(255,255,255,.18); padding:10px 18px; border-radius:14px; font-size:14px; z-index:9; transition:transform .35s; max-width:90vw; text-align:center; }
-#toast.show { transform:translateX(-50%) translateY(0); }
-.float { position:fixed; font-weight:800; font-size:19px; color:#ffe98a; text-shadow:0 2px 8px rgba(0,0,0,.6); pointer-events:none; z-index:8; animation:rise 1s ease-out forwards; }
-@keyframes rise { from{opacity:1; transform:translateY(0);} to{opacity:0; transform:translateY(-70px);} }
-footer { text-align:center; font-size:11px; color:#6a76a8; margin-top:18px; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(180deg, #0b1026 0%, #1a0f3a 50%, #2d1b4e 100%);
+    color: #fff; min-height: 100vh; padding: 16px;
+  }
+  .header { text-align: center; margin-bottom: 16px; }
+  .header h1 { font-size: 24px; color: #a6e3ff; text-shadow: 0 0 12px rgba(120,200,255,.6); }
+  .header .coins { margin-top: 6px; font-size: 18px; color: #ffd76e; }
+  .garden {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 12px; max-width: 480px; margin: 0 auto;
+  }
+  .plot {
+    background: rgba(255,255,255,.08); border: 1px solid rgba(166,227,255,.35);
+    border-radius: 14px; min-height: 110px; padding: 10px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; cursor: pointer; transition: transform .15s, box-shadow .15s;
+    font-size: 13px;
+  }
+  .plot:active { transform: scale(.96); }
+  .plot .emoji { font-size: 34px; margin-bottom: 6px; }
+  .plot.ready { border-color: #7dffb0; box-shadow: 0 0 14px rgba(125,255,176,.4); }
+  .plot .timer { color: #a6e3ff; font-size: 12px; margin-top: 4px; }
+  .hint { text-align: center; color: rgba(255,255,255,.7); font-size: 13px; margin: 14px auto 0; max-width: 480px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    background: rgba(20,40,80,.95); border: 1px solid rgba(166,227,255,.5);
+    padding: 10px 18px; border-radius: 12px; font-size: 14px;
+    opacity: 0; transition: opacity .3s; pointer-events: none; max-width: 90%;
+  }
+  .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
-<div id="stars"></div>
-<div class="wrap">
-  <header>
-    <div class="planet-badge">🪐 <span id="planetName">Граната-0</span> · ×<span id="planetMult">1</span> · 🎖 <span id="total">0</span></div>
-    <h1 id="dust">0 🌟</h1>
-    <div class="sub">⚡ <span id="rate">0</span> звёздной пыли в секунду</div>
-  </header>
-  <main>
-    <div id="garden"></div>
-    <button id="bigBtn">🌱<span>Собрать урожай</span></button>
-  </main>
-  <section>
-    <h2>Оранжерея улучшений</h2>
-    <div id="shop"></div>
-    <div class="row-btns">
-      <button class="act" id="dailyBtn">🎁 Бонус дня</button>
-      <button class="act" id="shareBtn">📤 Поделиться</button>
-    </div>
-  </section>
-  <footer>Космо-Огород v1.0 · прогресс сохраняется на устройстве</footer>
-</div>
-<div id="toast"></div>
+  <div class="header">
+    <h1>🚀 Космо-Огород</h1>
+    <div class="coins">🪙 Монеты: <span id="coins">10</span></div>
+  </div>
+  <div class="garden" id="garden"></div>
+  <p class="hint">Тапни по грядке, чтобы посадить космо-морковь 🥕 Дождись созревания и собери урожай. Полив ускоряет рост!</p>
+  <div class="toast" id="toast"></div>
+
 <script>
-'use strict';
+// ==========================================================
+// СВЯЗЬ С БОТОМ: события игры отправляются на сервер Railway
+// ⚠️ ЗАМЕНИТЕ адрес ниже на домен из Railway (Variables → Networking → Domain)
+// ==========================================================
+const API_URL = "https://ЗАМЕНИ-НА-ДОМЕН-ОТ-RAILWAY.up.railway.app";
+
 const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-const BOT_LINK = 'https://t.me/your_bot_name'; // ← ЗАМЕНИТЕ на ссылку вашего бота!
-if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor('#0b0b2a'); } catch (e) {} }
+if (tg) { tg.ready(); tg.expand(); }
 
-const $ = id => document.getElementById(id);
+let userId = "guest";
+let userName = "Космонавт";
+try {
+  const u = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+  if (u && u.id) {
+    userId = String(u.id);
+    userName = u.first_name || "Космонавт";
+  } else {
+    let g = localStorage.getItem("cosmogar_guest");
+    if (!g) { g = "g" + Math.random().toString(36).slice(2, 10); localStorage.setItem("cosmogar_guest", g); }
+    userId = g;
+    userName = "Гость";
+  }
+} catch (e) {}
 
-const planets = [
-  { name:'Граната-0', mult:1, need:0, bg:'#0b0b2a', plants:['🌱','🌿','🌸'] },
-  { name:'Клевер-7', mult:2.5, need:2000, bg:'#0b2434', plants:['🍀','🌵','🥬'] },
-  { name:'Мандарин-9', mult:6, need:40000, bg:'#2b1408', plants:['🌻','🎃','🍊'] },
-  { name:'Туманность Изюм', mult:15, need:800000, bg:'#1c0b33', plants:['🍇','🌸','🌺'] },
-  { name:'Кольцо Сатурнина', mult:40, need:15000000, bg:'#0a1c33', plants:['🪴','🌴','🌼'] }
-];
-
-const UPG = [
-  { key:'gloves', emoji:'🧤', name:'Космические перчатки', desc:'+1 пыли за каждый тап', base:15, mult:1.65 },
-  { key:'drone', emoji:'🛸', name:'Дрон-сборщик', desc:'+1 пыли в секунду', base:60, mult:1.7 },
-  { key:'pot', emoji:'🪴', name:'Новый горшок', desc:'ещё одно растение, его урожай — тап ×8', base:150, mult:1.85 },
-  { key:'green', emoji:'🔆', name:'Оранжерея', desc:'+15% ко всему урожаю', base:400, mult:2.4 },
-  { key:'grow', emoji:'⚡', name:'Ускоритель роста', desc:'растения зреют на 5% быстрее', base:300, mult:1.9, max:10 }
-];
-
-const KEY = 'kosmo_ogorod_v1';
-function defaultState() {
-  return { dust:0, total:0, tapPower:1, auto:0, greenMult:0, planet:0,
-    potsArr:[{ ready:true, until:0 }],
-    levels:{ gloves:0, drone:0, pot:0, green:0, grow:0 },
-    daily:{ last:'', streak:0 } };
-}
-function load() {
+function sendEvent(type) {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) {
-      const d = defaultState(), s = JSON.parse(raw);
-      for (const k in d) if (!(k in s)) s[k] = d[k];
-      for (const k in d.levels) if (!(k in s.levels)) s.levels[k] = 0;
-      for (const k in d.daily) if (!(k in s.daily)) s.daily[k] = d.daily[k];
-      if (!Array.isArray(s.potsArr) || !s.potsArr.length) s.potsArr = d.potsArr;
-      return s;
-    }
+    fetch(API_URL + "/api/event", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: type, user_id: userId, name: userName }),
+      keepalive: true
+    }).catch(function(){});
   } catch (e) {}
-  return defaultState();
 }
-let S = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
-setInterval(save, 5000);
-document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
-const greenAll = () => (1 + S.greenMult) * planets[S.planet].mult;
-const tapVal = () => S.tapPower * greenAll();
-const growTime = () => 20000 * Math.max(0.5, 1 - 0.05 * S.levels.grow);
-const cost = u => Math.ceil(u.base * Math.pow(u.mult, S.levels[u.key] || 0));
+// ------------------- игровая логика -------------------
 
-function fmt(n) {
-  n = Math.floor(n);
-  if (n >= 1e12) return (n / 1e12).toFixed(1) + 'T';
-  if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
-  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
-  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
-  return '' + n;
-}
-function haptic(kind) { try { tg && tg.HapticFeedback.impactOccurred(kind || 'light'); } catch (e) {} }
+const GROW_TIME = 30; // секунд роста
+const WATER_BOOST = 10; // секунд ускорения за полив (не ниже 5 секунд остатка)
+const PLOTS_COUNT = 6;
+
+let coins = 10;
+const plots = [];
+for (let i = 0; i < PLOTS_COUNT; i++) plots.push({ state: "empty", remain: 0 });
+
+const gardenEl = document.getElementById("garden");
+const coinsEl = document.getElementById("coins");
+const toastEl = document.getElementById("toast");
+
 let toastTimer = null;
-function toast(txt) {
-  const t = $('toast'); t.textContent = txt; t.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
-}
-function floatText(txt, x, y) {
-  const el = document.createElement('div'); el.className = 'float'; el.textContent = txt;
-  el.style.left = (x - 20) + 'px'; el.style.top = (y - 30) + 'px';
-  document.body.appendChild(el); setTimeout(() => el.remove(), 1000);
+function toast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ toastEl.classList.remove("show"); }, 1800);
 }
 
-// звёздное небо
-(function makeStars() {
-  const box = $('stars');
-  for (let i = 0; i < 70; i++) {
-    const st = document.createElement('div'); st.className = 'star';
-    const sz = Math.random() * 2 + 1;
-    st.style.cssText = 'width:' + sz + 'px;height:' + sz + 'px;left:' + (Math.random() * 100) + '%;top:' + (Math.random() * 100) + '%;animation-delay:' + (Math.random() * 3) + 's;';
-    box.appendChild(st);
+function plotView(p, i) {
+  if (p.state === "empty")    return '<div class="emoji">⬛</div>Посадить 🥕<div class="timer">🪙 −2</div>';
+  if (p.state === "growing")  return '<div class="emoji">🌱</div>Растёт…<div class="timer">💧 ' + p.remain + ' с</div>';
+  return '<div class="emoji">🥕</div>Собрать!<div class="timer">🪙 +5</div>';
+}
+
+function render() {
+  coinsEl.textContent = coins;
+  gardenEl.innerHTML = "";
+  plots.forEach(function(p, i) {
+    const el = document.createElement("div");
+    el.className = "plot" + (p.state === "ready" ? " ready" : "");
+    el.innerHTML = plotView(p, i);
+    el.onclick = function() { tapPlot(i); };
+    gardenEl.appendChild(el);
+  });
+}
+
+function tapPlot(i) {
+  const p = plots[i];
+  if (p.state === "empty") {
+    if (coins < 2) { toast("Монет не хватает — собери урожай!"); return; }
+    coins -= 2;
+    p.state = "growing";
+    p.remain = GROW_TIME;
+    sendEvent("plant");
+    toast("Посажено! Полив ускорит рост 💧");
+  } else if (p.state === "growing") {
+    if (p.remain <= 5) { p.remain = 5; return; }
+    p.remain = Math.max(5, p.remain - WATER_BOOST);
+    sendEvent("water");
+    toast("Полили — рост ускорился 💧");
+  } else {
+    coins += 5;
+    p.state = "empty";
+    sendEvent("harvest");
+    toast("Урожай собран! +5 🪙");
   }
-})();
+  render();
+}
 
-// сад: горшки с растениями
-function renderGarden() {
-  const g = $('garden'); g.innerHTML = '';
-  const pl = planets[S.planet];
-  S.potsArr.forEach((p, i) => {
-    const pot = document.createElement('div');
-    pot.className = 'pot ' + (p.ready ? 'ripe' : 'seed');
-    pot.textContent = p.ready ? pl.plants[i % pl.plants.length] : '🫘';
-    pot.addEventListener('pointerdown', e => {
-      const pp = S.potsArr[i];
-      if (!pp.ready) { toast('Ещё растёт — загляните чуть позже ⏳'); return; }
-      const v = Math.ceil(S.tapPower * 8 * greenAll());
-      S.dust += v; S.total += v;
-      pp.ready = false; pp.until = Date.now() + growTime();
-      floatText('+' + fmt(v), e.clientX, e.clientY);
-      haptic('medium'); renderGarden(); updateTop();
-    });
-    g.appendChild(pot);
+setInterval(function() {
+  let changed = false;
+  plots.forEach(function(p) {
+    if (p.state === "growing") {
+      p.remain -= 1;
+      if (p.remain <= 0) { p.state = "ready"; changed = true; }
+    }
   });
-}
+  if (changed) render();
+}, 1000);
 
-// магазин
-const shopRefs = [];
-function buildShop() {
-  const box = $('shop'); box.innerHTML = '';
-  UPG.forEach(u => {
-    const card = document.createElement('div'); card.className = 'card';
-    card.innerHTML = '<div class="c-ico">' + u.emoji + '</div><div class="c-txt"><div class="c-name">' + u.name + ' <span class="lvl"></span></div><div class="c-desc">' + u.desc + '</div></div><button class="c-buy"></button>';
-    card.querySelector('.c-buy').addEventListener('click', () => buy(u));
-    box.appendChild(card);
-    shopRefs.push({ lvl: card.querySelector('.lvl'), btn: card.querySelector('.c-buy') });
-  });
-}
-function updateShop() {
-  UPG.forEach((u, i) => {
-    const lv = S.levels[u.key] || 0;
-    shopRefs[i].lvl.textContent = lv ? 'ур.' + lv : '';
-    const c = cost(u), maxed = u.max && lv >= u.max;
-    shopRefs[i].btn.textContent = maxed ? 'МАКС' : fmt(c) + ' 🌟';
-    shopRefs[i].btn.disabled = maxed || S.dust < c;
-  });
-}
-function buy(u) {
-  const c = cost(u), lv = S.levels[u.key] || 0;
-  if (u.max && lv >= u.max) return;
-  if (S.dust < c) return;
-  S.dust -= c; S.levels[u.key] = lv + 1;
-  if (u.key === 'gloves') S.tapPower += 1;
-  if (u.key === 'drone') S.auto += 1;
-  if (u.key === 'pot') S.potsArr.push({ ready:true, until:0 });
-  if (u.key === 'green') S.greenMult = +(S.greenMult + 0.15).toFixed(2);
-  haptic('medium'); toast(u.emoji + ' ' + u.name + ' — куплено!');
-  save(); renderGarden(); updateTop(); updateShop();
-}
-
-// планеты
-function applyPlanet(announce) {
-  document.body.style.background = planets[S.planet].bg;
-  $('planetName').textContent = planets[S.planet].name;
-  $('planetMult').textContent = planets[S.planet].mult;
-  $('bigBtn').firstChild.textContent = planets[S.planet].plants[0];
-  renderGarden(); updateShop();
-  if (announce) toast('🚀 Открыта планета ' + planets[S.planet].name + ' — урожай ×' + planets[S.planet].mult + '!');
-}
-function checkPlanet() {
-  for (let i = planets.length - 1; i > 0; i--) {
-    if (S.total >= planets[i].need && S.planet < i) { S.planet = i; applyPlanet(true); break; }
-  }
-}
-
-// верхняя панель
-function updateTop() {
-  $('dust').textContent = fmt(S.dust) + ' 🌟';
-  $('rate').textContent = fmt(S.auto * greenAll());
-  $('total').textContent = fmt(S.total);
-}
-
-// главный тап
-$('bigBtn').addEventListener('pointerdown', e => {
-  const v = tapVal();
-  S.dust += v; S.total += v;
-  floatText('+' + fmt(Math.floor(v)), e.clientX || innerWidth / 2, e.clientY || innerHeight / 2);
-  haptic(); updateTop(); checkPlanet();
-});
-
-// комета золотого урожая
-function spawnComet() {
-  const c = document.createElement('div'); c.className = 'comet'; c.textContent = '☄️';
-  c.style.left = (12 + Math.random() * 70) + '%';
-  c.style.top = (18 + Math.random() * 45) + '%';
-  document.body.appendChild(c);
-  const kill = () => c.remove();
-  c.addEventListener('pointerdown', e => {
-    const v = Math.ceil(tapVal() * 20);
-    S.dust += v; S.total += v;
-    floatText('+' + fmt(v) + ' ☄️', e.clientX, e.clientY);
-    haptic('heavy'); toast('Золотой урожай! +' + fmt(v) + ' пыли');
-    updateTop(); kill();
-  });
-  setTimeout(kill, 8000);
-}
-setInterval(() => { if (Math.random() < 0.6) spawnComet(); }, 60000);
-
-// ежедневный бонус
-const DAY = 86400000;
-function updateDailyBtn() {
-  const today = new Date().toDateString();
-  $('dailyBtn').style.display = S.daily.last !== today ? '' : 'none';
-}
-$('dailyBtn').addEventListener('click', () => {
-  const today = new Date().toDateString();
-  if (S.daily.last === today) return;
-  const yest = new Date(Date.now() - DAY).toDateString();
-  S.daily.streak = (S.daily.last === yest) ? Math.min(S.daily.streak + 1, 7) : 1;
-  const bonus = Math.ceil(150 * Math.pow(2, S.daily.streak - 1) * planets[S.planet].mult);
-  S.dust += bonus; S.total += bonus; S.daily.last = today;
-  toast('🎁 Бонус дня: +' + fmt(bonus) + ' пыли (день ' + S.daily.streak + ')');
-  haptic('medium'); save(); updateTop(); updateShop(); updateDailyBtn();
-});
-
-// поделиться
-$('shareBtn').addEventListener('click', () => {
-  const url = 'https://t.me/share/url?url=' + encodeURIComponent(BOT_LINK) +
-    '&text=' + encodeURIComponent('Я собрал ' + fmt(S.total) + ' звёздной пыли в Космо-Огороде! 🌱🚀 Заходи — выращиваем вместе');
-  if (tg) tg.openTelegramLink(url); else window.open(url, '_blank');
-});
-
-// главный цикл
-setInterval(() => {
-  const inc = S.auto * greenAll() * 0.25;
-  if (inc > 0) { S.dust += inc; S.total += inc; }
-  const now = Date.now(); let changed = false;
-  S.potsArr.forEach(p => { if (!p.ready && now >= p.until) { p.ready = true; changed = true; } });
-  if (changed) renderGarden();
-  checkPlanet(); updateTop(); updateShop();
-}, 250);
-
-// старт
-const uname = tg && tg.initDataUnsafe && tg.initDataUnsafe.user ? tg.initDataUnsafe.user.first_name : null;
-buildShop(); applyPlanet(false); updateTop(); updateShop(); updateDailyBtn();
-setTimeout(() => toast(uname ? 'Привет, ' + uname + '! 🌱 Урожай ждёт' : 'Привет, космический садовод! 🌱'), 500);
+render();
 </script>
 </body>
 </html>
+
