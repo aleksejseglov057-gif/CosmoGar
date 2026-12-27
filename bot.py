@@ -1,146 +1,177 @@
 # -*- coding: utf-8 -*-
 """
-CosmoGar — бот-компаньон для игры «Космо-Огород»
-Возможности:
-  - приветствие с кнопкой открытия игры
-  - статистика (/stats): сколько игроков, когда заходили
-  - ежедневное напоминание в 19:00 по Москве: «Урожай созрел!»
-Токен берётся из переменной окружения BOT_TOKEN (Railway) или строки ниже.
+CosmoGar — бот-компаньон для игры «Космо-Огород».
+Теперь бот ещё и мини-сервер: игра отправляет сюда события
+(посадка, полив, урожай), а /stats показывает настоящую статистику.
 """
 
 import os
-import time
-import sqlite3
-import threading
-import datetime
+import json
+import asyncio
+import aiohttp
+from aiohttp import web
+from datetime import timedelta
+from zoneinfo import ZoneInfo
 
-import telebot
-from telebot import types
+from aiogram import Bot, Dispatcher
+from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 
-# ---------- НАСТРОЙКИ ----------
-BOT_TOKEN = os.environ.get("BOT_TOKEN", "ВСТАВЬТЕ_ТОКЕН_СЮДА")
-GAME_URL = "https://aleksejseglov057-gif.github.io/CosmoGar/"
-REMINDER_HOUR = 19  # час напоминания по Москве
+BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
+GAME_URL = "https://aleksejseglov057-gif.github.io/CosmoGar/"  # адрес игры на GitHub Pages
 
-bot = telebot.TeleBot(BOT_TOKEN, parse_mode="HTML")
+STATS_FILE = "stats.json"
+STATS = {"users": {}, "totals": {"plant": 0, "water": 0, "harvest": 0}}
+FIELD = {"plant": "planted", "water": "watered", "harvest": "harvested"}
 
-# ---------- БАЗА ИГРОКОВ (файл players.db) ----------
-db_lock = threading.Lock()
-db = sqlite3.connect("players.db", check_same_thread=False)
-cur = db.cursor()
-cur.execute(
-    "CREATE TABLE IF NOT EXISTS players ("
-    " user_id INTEGER PRIMARY KEY,"
-    " username TEXT,"
-    " first_seen TEXT,"
-    " reminded_day TEXT)"
-)
-db.commit()
+bot = Bot(token=BOT_TOKEN)
+dp = Dispatcher()
 
 
-def remember(user):
-    with db_lock:
-        cur.execute(
-            "INSERT OR IGNORE INTO players (user_id, username, first_seen, reminded_day) "
-            "VALUES (?, ?, ?, ?)",
-            (user.id, user.username or "", datetime.datetime.utcnow().isoformat(), None),
+# ---------- хранилище статистики ----------
+
+def load_stats():
+    global STATS
+    try:
+        with open(STATS_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and "users" in data:
+            STATS = data
+    except (FileNotFoundError, json.JSONDecodeError):
+        pass
+    STATS.setdefault("users", {})
+    STATS.setdefault("totals", {"plant": 0, "water": 0, "harvest": 0})
+
+
+def save_stats():
+    tmp = STATS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(STATS, f, ensure_ascii=False)
+    os.replace(tmp, STATS_FILE)
+
+
+def record_event(uid: str, name: str, etype: str):
+    user = STATS["users"].get(uid)
+    if user is None:
+        user = {"name": name, "planted": 0, "watered": 0, "harvested": 0}
+        STATS["users"][uid] = user
+    else:
+        user["name"] = name
+    user[FIELD[etype]] += 1
+    STATS["totals"][etype] += 1
+    save_stats()
+
+
+def stats_text() -> str:
+    t = STATS["totals"]
+    lines = [
+        "🌌 Статистика Космо-Огорода",
+        f"👩‍🚀 Космонавтов: {len(STATS['users'])}",
+        f"🌱 Посажено: {t['plant']}",
+        f"💧 Поливов: {t['water']}",
+        f"🧺 Урожаев: {t['harvest']}",
+    ]
+    top = sorted(STATS["users"].items(), key=lambda kv: kv[1]["harvested"], reverse=True)
+    if top:
+        lines.append("🏆 Лидеры по урожаю:")
+        for i, (_, u) in enumerate(top[:5], 1):
+            lines.append(f"{i}. {u['name']} — {u['harvested']} 🧺")
+    return "\n".join(lines)
+
+
+# ---------- HTTP-сервер ----------
+
+@web.middleware
+async def cors_middleware(request, handler):
+    if request.method == "OPTIONS":
+        resp = web.Response(status=204)
+    else:
+        resp = await handler(request)
+    resp.headers["Access-Control-Allow-Origin"] = "*"
+    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    return resp
+
+
+async def handle_root(request):
+    return web.json_response({"ok": True, "service": "CosmoGar stats", "players": len(STATS["users"])})
+
+
+async def handle_event(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"ok": False, "error": "bad json"}, status=400)
+    etype = data.get("type")
+    if etype not in FIELD:
+        return web.json_response({"ok": False, "error": "unknown type"}, status=400)
+    uid = str(data.get("user_id") or "guest")
+    name = str(data.get("name") or "Космонавт")[:64]
+    record_event(uid, name, etype)
+    return web.json_response({"ok": True})
+
+
+async def run_web_server():
+    app = web.Application(middlewares=[cors_middleware])
+    app.router.add_get("/", handle_root)
+    app.router.add_post("/api/event", handle_event)
+    app.router.add_options("/{tail:.*}", lambda r: web.Response(status=204))
+    port = int(os.environ.get("PORT", "8080"))
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "0.0.0.0", port)
+    await site.start()
+    print(f"CosmoGar HTTP-сервер слушает порт {port}")
+
+
+# ---------- команды бота ----------
+
+@dp.message()
+async def any_message(message):
+    text = (message.text or "").lower()
+    kb = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🌱 Играть", web_app=WebAppInfo(url=GAME_URL))]
+    ])
+    if text.startswith("/start"):
+        await message.answer(
+            "👋 Привет! Добро пожаловать в «Космо-Огород».\n\n"
+            "Выращивай инопланетные культуры, поливай их и собирай урожай.\n"
+            "Вся статистика учитывается — нажми 🌱 Играть и выращивай!",
+            reply_markup=kb,
         )
-        db.commit()
+    elif text.startswith("/stats"):
+        await message.answer(stats_text())
+    else:
+        await message.answer(
+            "Я понимаю команды: /start — играть, /stats — статистика огорода 🌱"
+        )
 
 
-def players_count():
-    with db_lock:
-        cur.execute("SELECT COUNT(*) FROM players")
-        return cur.fetchone()[0]
+# ---------- ежедневное напоминание в 19:00 по Москве ----------
 
-
-# ---------- КОМАНДЫ ----------
-@bot.message_handler(commands=["start"])
-def cmd_start(message):
-    remember(message.from_user)
-    kb = types.ReplyKeyboardMarkup(resize_keyboard=True)
-    kb.add(types.KeyboardButton(
-        "🌱 Играть",
-        web_app=types.WebAppInfo(url=GAME_URL),
-    ))
-    kb.add(types.KeyboardButton("📊 Моя статистика"))
-    bot.send_message(
-        message.chat.id,
-        "🌌 <b>Добро пожаловать в Космо-Огород!</b>\n\n"
-        "Вы — садовник на далёкой планете. Выращивайте космические растения,\n"
-        "собирайте звёздную пыль, покупайте улучшения и открывайте новые миры.\n\n"
-        "Нажмите кнопку «🌱 Играть» — и в добрый путь!",
-        reply_markup=kb,
-    )
-
-
-@bot.message_handler(func=lambda m: m.text == "📊 Моя статистика")
-@bot.message_handler(commands=["stats"])
-def cmd_stats(message):
-    n = players_count()
-    bot.send_message(
-        message.chat.id,
-        f"📊 <b>Статистика огорода</b>\n\n"
-        f"Космонавтов-садовников на борту: <b>{n}</b>\n\n"
-        "Каждый новый игрок приближает открытие новых планет 🚀",
-    )
-
-
-@bot.message_handler(commands=["help"])
-def cmd_help(message):
-    bot.send_message(
-        message.chat.id,
-        "🌱 Играть — открыть игру\n📊 Моя статистика — сколько нас\n"
-        "Каждый день в 19:00 по Москве вам напомнят про урожай.\n\n"
-        "Приятного огородничества! 🚀",
-    )
-
-
-@bot.message_handler(content_types=["web_app_data"])
-def webapp_data(message):
-    # Игра может прислать сюда счёт игрока (задел на будущее)
-    bot.send_message(message.chat.id, f"🌌 Записал в журнал огорода: {message.web_app_data.data}")
-
-
-# ---------- ЕЖЕДНЕВНОЕ НАПОМИНАНИЕ ----------
-MSK = datetime.timezone(datetime.timedelta(hours=3), "MSK")
-
-def reminder_loop():
+async def reminder_loop():
+    msk = ZoneInfo("Europe/Moscow")
     while True:
-        try:
-            now = datetime.datetime.now(MSK)
-            if now.hour == REMINDER_HOUR and now.minute == 0:
-                today = now.date().isoformat()
-                with db_lock:
-                    cur.execute("SELECT user_id FROM players WHERE reminded_day IS NOT ?", (today,))
-                    # напомним тем, кому сегодня ещё не напоминали
-                    cur.execute(
-                        "SELECT user_id FROM players WHERE reminded_day IS NULL OR reminded_day != ?",
-                        (today,),
-                    )
-                    rows = cur.fetchall()
-                for (user_id,) in rows:
-                    try:
-                        bot.send_message(
-                            user_id,
-                            "🌱 <b>Урожай созрел!</b>\n\n"
-                            "Ваши космические растения скучали. Заходите собрать звёздную пыль 🌌",
-                        )
-                        with db_lock:
-                            cur.execute(
-                                "UPDATE players SET reminded_day = ? WHERE user_id = ?", (today, user_id)
-                            )
-                            db.commit()
-                    except Exception:
-                        pass  # игрок мог заблокировать бота — пропускаем
-            time.sleep(60)
-        except Exception:
-            time.sleep(60)
+        now = datetime.now(msk)
+        target = now.replace(hour=19, minute=0, second=0, microsecond=0)
+        if now >= target:
+            target += timedelta(days=1)
+        await asyncio.sleep((target - now).total_seconds())
+        for uid in list(STATS["users"].keys()):
+            if not uid.isdigit():
+                continue
+            try:
+                await bot.send_message(int(uid), "🚀 Урожай созрел! Загляни в Космо-Огород.")
+            except Exception:
+                pass
 
 
-threading.Thread(target=reminder_loop, daemon=True).start()
+# ---------- запуск ----------
 
-# ---------- ЗАПУСК ----------
-if __name__ == "__main__":
+async def main():
+    load_stats()
     print("CosmoGar bot запущен!")
-    bot.infinity_polling(skip_pending=True)
+    await asyncio.gather(run_web_server(), reminder_loop(), dp.start_polling(bot))
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
